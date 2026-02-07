@@ -1,0 +1,833 @@
+# BlobBridge Configuration Example
+# This configuration supports multiple data sources, queries/tables and multiple destinations
+
+# Define multiple data sources - can be different databases, servers, or database types
+sources:
+  # Production SQL Server database
+  - name: "production-db"
+    type: "SqlServer"
+    connectionString: "Server=prod-server.database.windows.net;Database=ProductionDB;User Id=produser;Password=prodpass;"
+
+  # Reporting SQL Server database
+  - name: "reporting-db"
+    type: "SqlServer"
+    connectionString: "Server=reporting-server.database.windows.net;Database=ReportingDB;User Id=reportuser;Password=reportpass;"
+
+  # PostgreSQL database - FULLY SUPPORTED
+  - name: "analytics-postgres"
+    type: "PostgreSql"
+    connectionString: "Host=postgres-server;Database=analytics;Username=pguser;Password=pgpass;Port=5432;"
+
+  # Development SQL Server
+  - name: "dev-db"
+    type: "SqlServer"
+    connectionString: "Server=localhost;Database=DevDB;Trusted_Connection=True;"
+
+# Define multiple destinations - exports can target different storage accounts/containers
+# AUTHENTICATION METHODS:
+#   - ConnectionString: Traditional connection string with account key
+#   - ServicePrincipal: Azure AD/Entra ID authentication with Service Principal
+#   - ManagedIdentity: Managed Identity (system-assigned or user-assigned)
+#   - SasToken: Shared Access Signature token
+destinations:
+  # Example 1: Connection String authentication (traditional)
+  - name: "production"
+    type: "AzureBlobStorage"
+    authMethod: "ConnectionString"
+    connectionString: "DefaultEndpointsProtocol=https;AccountName=prodaccount;AccountKey=prodkey;EndpointSuffix=core.windows.net"
+    containerName: "prod-exports"
+
+  # Example 2: Service Principal authentication (recommended for production)
+  - name: "production-sp"
+    type: "AzureBlobStorage"
+    authMethod: "ServicePrincipal"
+    storageAccountUrl: "https://prodaccount.blob.core.windows.net"
+    tenantId: "00000000-0000-0000-0000-000000000000"
+    clientId: "11111111-1111-1111-1111-111111111111"
+    clientSecret: "your-client-secret-here"
+    containerName: "prod-exports"
+
+  # Example 3: Managed Identity - System-assigned (for Azure VMs, App Services, etc.)
+  - name: "production-mi"
+    type: "AzureBlobStorage"
+    authMethod: "ManagedIdentity"
+    storageAccountUrl: "https://prodaccount.blob.core.windows.net"
+    containerName: "prod-exports"
+
+  # Example 4: Managed Identity - User-assigned
+  - name: "production-mi-user"
+    type: "AzureBlobStorage"
+    authMethod: "ManagedIdentity"
+    storageAccountUrl: "https://prodaccount.blob.core.windows.net"
+    clientId: "22222222-2222-2222-2222-222222222222"  # User-assigned managed identity client ID
+    containerName: "prod-exports"
+
+  # Example 5: SAS Token authentication
+  - name: "production-sas"
+    type: "AzureBlobStorage"
+    authMethod: "SasToken"
+    storageAccountUrl: "https://prodaccount.blob.core.windows.net"
+    sasToken: "sv=2023-01-03&ss=b&srt=sco&sp=rwdlacx&se=2024-12-31T23:59:59Z&st=2024-01-01T00:00:00Z&spr=https&sig=YourSASTokenSignatureHere"
+    containerName: "prod-exports"
+
+  # Development/test storage account (connection string)
+  - name: "development"
+    type: "AzureBlobStorage"
+    authMethod: "ConnectionString"
+    connectionString: "DefaultEndpointsProtocol=https;AccountName=devaccount;AccountKey=devkey;EndpointSuffix=core.windows.net"
+    containerName: "dev-exports"
+
+  # Archive storage account (service principal)
+  - name: "archive"
+    type: "AzureBlobStorage"
+    authMethod: "ServicePrincipal"
+    storageAccountUrl: "https://archiveaccount.blob.core.windows.net"
+    tenantId: "00000000-0000-0000-0000-000000000000"
+    clientId: "33333333-3333-3333-3333-333333333333"
+    clientSecret: "archive-client-secret"
+    containerName: "historical-data"
+
+  # ===================================================================================
+  # AZURE DATA LAKE STORAGE GEN2 EXAMPLES
+  # ===================================================================================
+  # Data Lake Storage Gen2 uses hierarchical namespace for better big data analytics
+  # Note: Uses "fileSystemName" instead of "containerName"
+
+  # Example 6: Data Lake with Connection String
+  - name: "datalake-dev"
+    type: "AzureDataLake"
+    authMethod: "ConnectionString"
+    connectionString: "DefaultEndpointsProtocol=https;AccountName=datalakeaccount;AccountKey=dlkey;EndpointSuffix=core.windows.net"
+    fileSystemName: "analytics"
+
+  # Example 7: Data Lake with Service Principal (recommended for production)
+  - name: "datalake-prod"
+    type: "AzureDataLake"
+    authMethod: "ServicePrincipal"
+    storageAccountUrl: "https://prodlakeaccount.blob.core.windows.net"  # Will auto-convert to .dfs endpoint
+    tenantId: "00000000-0000-0000-0000-000000000000"
+    clientId: "44444444-4444-4444-4444-444444444444"
+    clientSecret: "datalake-client-secret"
+    fileSystemName: "production-data"
+
+  # Example 8: Data Lake with Managed Identity (best for Azure-hosted apps)
+  - name: "datalake-mi"
+    type: "AzureDataLake"
+    authMethod: "ManagedIdentity"
+    storageAccountUrl: "https://prodlakeaccount.blob.core.windows.net"
+    fileSystemName: "raw-data"
+
+  # Example 9: Data Lake with User-Assigned Managed Identity
+  - name: "datalake-mi-user"
+    type: "AzureDataLake"
+    authMethod: "ManagedIdentity"
+    storageAccountUrl: "https://prodlakeaccount.blob.core.windows.net"
+    clientId: "55555555-5555-5555-5555-555555555555"  # User-assigned MI
+    fileSystemName: "curated-data"
+
+  # Example 10: Data Lake with SAS Token
+  - name: "datalake-sas"
+    type: "AzureDataLake"
+    authMethod: "SasToken"
+    storageAccountUrl: "https://prodlakeaccount.blob.core.windows.net"
+    sasToken: "sv=2023-01-03&ss=bfqt&srt=sco&sp=rwdlacupitfx&se=2024-12-31T23:59:59Z&st=2024-01-01T00:00:00Z&spr=https&sig=DataLakeSASTokenSignatureHere"
+    fileSystemName: "shared-data"
+
+  # ===================================================================================
+  # AZURE EVENT HUB EXAMPLES  
+  # ===================================================================================
+  # Event Hubs stream data as events, not files
+  # Note: Uses "eventHubName" instead of "containerName"
+  #       outputName is repurposed as event properties (key=value,key2=value2)
+
+  # Example 11: Event Hub with Connection String (simple setup)
+  - name: "eventhub-dev"
+    type: "EventHub"
+    authMethod: "ConnectionString"
+    connectionString: "Endpoint=sb://myeventhubns.servicebus.windows.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=yourkey"
+    eventHubName: "stream-data"
+
+  # Example 12: Event Hub with Service Principal (recommended for production)
+  - name: "eventhub-prod"
+    type: "EventHub"
+    authMethod: "ServicePrincipal"
+    eventHubNamespace: "myeventhubns"  # or "myeventhubns.servicebus.windows.net"
+    tenantId: "00000000-0000-0000-0000-000000000000"
+    clientId: "66666666-6666-6666-6666-666666666666"
+    clientSecret: "eventhub-client-secret"
+    eventHubName: "production-events"
+
+  # Example 13: Event Hub with Managed Identity (best for Azure-hosted apps)
+  - name: "eventhub-mi"
+    type: "EventHub"
+    authMethod: "ManagedIdentity"
+    eventHubNamespace: "myeventhubns.servicebus.windows.net"
+    eventHubName: "telemetry-stream"
+
+  # Example 14: Event Hub with User-Assigned Managed Identity
+  - name: "eventhub-mi-user"
+    type: "EventHub"
+    authMethod: "ManagedIdentity"
+    eventHubNamespace: "myeventhubns"
+    clientId: "77777777-7777-7777-7777-777777777777"  # User-assigned MI
+    eventHubName: "audit-stream"
+
+  # ===================================================================================
+  # AZURE SERVICE BUS EXAMPLES  
+  # ===================================================================================
+  # Service Bus supports both queues and topics for reliable messaging
+  # Note: Specify either "queueName" or "topicName" (not both)
+  #       outputName is repurposed as message properties (key=value,key2=value2)
+
+  # Example 15: Service Bus Queue with Connection String
+  - name: "servicebus-queue-dev"
+    type: "ServiceBus"
+    authMethod: "ConnectionString"
+    connectionString: "Endpoint=sb://myservicebusns.servicebus.windows.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=yourkey"
+    queueName: "orders-queue"
+
+  # Example 16: Service Bus Topic with Service Principal
+  - name: "servicebus-topic-prod"
+    type: "ServiceBus"
+    authMethod: "ServicePrincipal"
+    serviceBusNamespace: "myservicebusns"  # or "myservicebusns.servicebus.windows.net"
+    tenantId: "00000000-0000-0000-0000-000000000000"
+    clientId: "88888888-8888-8888-8888-888888888888"
+    clientSecret: "servicebus-client-secret"
+    topicName: "events-topic"
+
+  # Example 17: Service Bus Queue with Managed Identity
+  - name: "servicebus-queue-mi"
+    type: "ServiceBus"
+    authMethod: "ManagedIdentity"
+    serviceBusNamespace: "myservicebusns.servicebus.windows.net"
+    queueName: "notifications-queue"
+
+  # Example 18: Service Bus Topic with User-Assigned Managed Identity
+  - name: "servicebus-topic-mi-user"
+    type: "ServiceBus"
+    authMethod: "ManagedIdentity"
+    serviceBusNamespace: "myservicebusns"
+    clientId: "99999999-9999-9999-9999-999999999999"  # User-assigned MI
+    topicName: "audit-topic"
+
+  # ========================================
+  # RABBITMQ DESTINATIONS
+  # ========================================
+  # RabbitMQ uses direct authentication (not Azure authMethod)
+
+  # Example 19: Basic RabbitMQ queue
+  - name: "rabbit-orders"
+    type: "RabbitMQ"
+    rabbitMQHost: "localhost"
+    rabbitMQPort: 5672
+    rabbitMQUsername: "guest"
+    rabbitMQPassword: "guest"
+    rabbitMQVirtualHost: "/"
+    rabbitMQQueueName: "orders-queue"
+    rabbitMQDurable: true
+    rabbitMQPersistent: true
+
+  # Example 20: RabbitMQ with exchange
+  - name: "rabbit-events"
+    type: "RabbitMQ"
+    rabbitMQHost: "rabbitmq.example.com"
+    rabbitMQPort: 5672
+    rabbitMQUsername: "app-user"
+    rabbitMQPassword: "app-password"
+    rabbitMQVirtualHost: "/production"
+    rabbitMQExchange: "events"
+
+  # Example 21: Secure RabbitMQ with SSL
+  - name: "rabbit-secure"
+    type: "RabbitMQ"
+    rabbitMQHost: "secure-rabbitmq.cloud.com"
+    rabbitMQPort: 5671
+    rabbitMQUsername: "secure-user"
+    rabbitMQPassword: "secure-password"
+    rabbitMQUseSsl: true
+    rabbitMQQueueName: "secure-queue"
+    rabbitMQDurable: true
+    rabbitMQPersistent: true
+
+  # Example 22: Multi-tenant RabbitMQ
+  - name: "rabbit-multitenant"
+    type: "RabbitMQ"
+    rabbitMQHost: "rabbitmq.saas.com"
+    rabbitMQPort: 5672
+    rabbitMQUsername: "tenant-app"
+    rabbitMQPassword: "tenant-password"
+    rabbitMQVirtualHost: "/tenants"
+    rabbitMQExchange: "tenant-events"
+
+# Export settings
+batchSize: 1000
+
+# Define multiple exports - each selects a source, destination and output name
+# Supported formats: parquet, json, yaml
+# 
+# OUTPUT NAME TEMPLATES:
+# The outputName field supports Scriban templates with the following context:
+#   - export.query, export.tableName, export.format, export.description
+#   - source.name, source.type
+#   - destination.name, destination.type, destination.containerName
+#   - now.* and utcNow.* - Date/time properties (see examples below)
+#
+# Available date/time properties:
+#   - Year: now.year, now.YYYY (4-digit), now.YY (2-digit)
+#   - Month: now.month, now.MM (2-digit), now.M, now.monthName, now.monthNameShort
+#   - Day: now.day, now.DD (2-digit), now.D
+#   - Hour: now.hour, now.HH (2-digit), now.H
+#   - Minute: now.minute, now.mm (2-digit), now.m
+#   - Second: now.second, now.ss (2-digit), now.s
+#   - Week: now.weekOfYear, now.WW (2-digit)
+#   - Quarter: now.quarter, now.Q
+#   - DayOfWeek: now.dayOfWeek, now.dayOfWeekShort, now.dayOfWeekNumber
+#   - Composite: now.datePath (YYYY/MM/DD), now.dateTimePath (YYYY/MM/DD/HH)
+#   - ISO: now.ISO8601Date, now.ISO8601DateTime, now.ISO8601Full
+#   - Unix: now.unixTimestamp, now.unixTimestampMillis
+#   - Timezone: now.timeZone, now.offset
+#
+exports:
+  # Example 1: Simple static name
+  - sourceName: "production-db"
+    query: "SELECT * FROM Users WHERE Active = 1 AND CreatedDate >= '2024-01-01'"
+    destinationName: "production"
+    outputName: "active-users-2024.parquet"
+    format: "parquet"
+    description: "Active users from production database"
+
+  # Example 2: Date-based folder structure (YYYY/MM/DD/filename.ext)
+  - sourceName: "reporting-db"
+    tableName: "Orders"
+    destinationName: "development"
+    outputName: "{{ now.YYYY }}/{{ now.MM }}/{{ now.DD }}/orders-{{ now.HH }}{{ now.mm }}.json"
+    format: "json"
+    description: "Orders organized by date/time folders"
+
+  # Example 3: Using composite date path
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        o.OrderId,
+        o.OrderDate,
+        c.CustomerName,
+        c.Email,
+        oi.ProductName,
+        oi.Quantity,
+        oi.Price
+      FROM Orders o
+      JOIN Customers c ON o.CustomerId = c.CustomerId
+      JOIN OrderItems oi ON o.OrderId = oi.OrderId
+      WHERE o.OrderDate >= DATEADD(month, -1, GETDATE())
+    destinationName: "archive"
+    outputName: "{{ now.datePath }}/recent-orders-{{ source.name }}.yaml"
+    format: "yaml"
+    description: "Recent orders with automatic date-based folder structure"
+
+  # Example 4: Year-Month partitioning
+  - sourceName: "reporting-db"
+    query: |
+      SELECT 
+        ProductCategory,
+        COUNT(*) as TotalSales,
+        SUM(Amount) as TotalRevenue,
+        AVG(Amount) as AverageOrderValue
+      FROM Sales
+      WHERE SaleDate >= '2024-01-01'
+      GROUP BY ProductCategory
+    destinationName: "production"
+    outputName: "sales/{{ now.YYYY }}/{{ now.monthName }}/summary-{{ now.timestamp }}.json"
+    format: "json"
+    description: "Sales statistics with year/month folder structure"
+
+  # Example 5: PostgreSQL source example
+  - sourceName: "analytics-postgres"
+    query: |
+      SELECT 
+        user_id,
+        username,
+        email,
+        created_at,
+        last_login
+      FROM users 
+      WHERE created_at >= '{{ now.YYYY }}-{{ now.MM }}-01'::timestamp
+      ORDER BY created_at DESC
+    destinationName: "development"
+    outputName: "postgres/users/{{ now.yearMonth }}/new-users.json"
+    format: "json"
+    description: "Export users from PostgreSQL using PostgreSQL-specific syntax"
+
+  # Example 6: Using source name in path
+  - sourceName: "dev-db"
+    tableName: "Customers"
+    destinationName: "development"
+    outputName: "databases/{{ source.name }}/{{ now.yearMonthDay }}/customers.parquet"
+    description: "Customers organized by source database and date"
+
+  # Example 7: Week-based partitioning
+  - sourceName: "production-db"
+    tableName: "Products"
+    destinationName: "production"
+    outputName: "products/{{ now.YYYY }}/week-{{ now.WW }}/{{ source.name }}-products.parquet"
+    format: "parquet"
+    description: "Products partitioned by year and week number"
+
+  # Example 8: Hourly partitioning for high-frequency data
+  - sourceName: "production-db"
+    tableName: "Logs"
+    destinationName: "production"
+    outputName: "logs/{{ now.dateTimePath }}/{{ destination.name }}-logs-{{ now.mm }}.parquet"
+    format: "parquet"
+    description: "Logs with hourly partitioning"
+
+  # Example 9: Using destination and format in name
+  - sourceName: "dev-db"
+    tableName: "Products"
+    destinationName: "development"
+    outputName: "exports/{{ destination.containerName }}/{{ export.format }}/products-{{ now.ISO8601Date }}.{{ export.format }}"
+    format: "json"
+    description: "Products with container and format in path"
+
+  # Example 10: Quarter-based partitioning
+  - sourceName: "reporting-db"
+    query: "SELECT * FROM FinancialData WHERE Year = 2024"
+    destinationName: "archive"
+    outputName: "financial/{{ now.YYYY }}/Q{{ now.Q }}/financial-data.parquet"
+    format: "parquet"
+    description: "Financial data partitioned by quarter"
+
+  # Example 11: Day of week partitioning
+  - sourceName: "production-db"
+    tableName: "Events"
+    destinationName: "production"
+    outputName: "events/{{ now.YYYY }}/{{ now.MM }}/{{ now.dayOfWeek }}/events-{{ now.DD }}.parquet"
+    format: "parquet"
+    description: "Events organized by year/month/day-of-week"
+
+  # Example 12: UTC timestamp for global systems
+  - sourceName: "production-db"
+    query: "SELECT * FROM GlobalTransactions WHERE TransactionDate >= '2024-01-01'"
+    destinationName: "production"
+    outputName: "transactions/{{ utcNow.YYYY }}/{{ utcNow.MM }}/{{ utcNow.DD }}/txn-{{ utcNow.unixTimestamp }}.parquet"
+    format: "parquet"
+    description: "Transactions using UTC timestamps"
+
+  # ========================================
+  # QUERY TEMPLATE EXAMPLES
+  # ========================================
+  # The query field also supports Scriban templates with the same context as outputName.
+  # This allows dynamic SQL generation based on dates, source/destination names, etc.
+
+  # Example 13: Dynamic date range filtering (last 30 days)
+  - sourceName: "production-db"
+    query: |
+      SELECT * FROM Orders 
+      WHERE OrderDate >= DATEADD(day, -30, '{{ now.YYYY }}-{{ now.MM }}-{{ now.DD }}')
+      AND OrderDate < '{{ now.YYYY }}-{{ now.MM }}-{{ now.DD }}'
+    destinationName: "production"
+    outputName: "orders/last-30-days/{{ now.yearMonthDay }}.parquet"
+    format: "parquet"
+    description: "Orders from last 30 days with dynamic date filtering"
+
+  # Example 14: Current month data only
+  - sourceName: "reporting-db"
+    query: |
+      SELECT * FROM Sales 
+      WHERE Year = {{ now.YYYY }} 
+      AND Month = {{ now.month }}
+    destinationName: "development"
+    outputName: "sales/{{ now.YYYY }}/{{ now.monthName }}/monthly-sales.json"
+    format: "json"
+    description: "Sales for current month using template in query"
+
+  # Example 15: PostgreSQL dynamic query with interval
+  - sourceName: "analytics-postgres"
+    query: |
+      SELECT * FROM events 
+      WHERE created_at >= '{{ now.YYYY }}-{{ now.MM }}-01'::timestamp 
+      AND created_at < ('{{ now.YYYY }}-{{ now.MM }}-01'::timestamp + interval '1 month')
+    destinationName: "development"
+    outputName: "postgres/events/{{ now.yearMonth }}/monthly-events.parquet"
+    format: "parquet"
+    description: "PostgreSQL query with interval arithmetic and template dates"
+
+  # Example 16: Dynamic table name based on source
+  - sourceName: "production-db"
+    query: "SELECT * FROM {{ source.name }}_customers WHERE Active = 1"
+    destinationName: "archive"
+    outputName: "customers/{{ source.name }}/{{ now.datePath }}/active.parquet"
+    format: "parquet"
+    description: "Query with dynamic table name based on source"
+
+  # Example 15: First day of current month filter
+  - sourceName: "reporting-db"
+    query: |
+      SELECT * FROM Transactions 
+      WHERE TransactionDate >= '{{ now.YYYY }}-{{ now.MM }}-01'
+      AND TransactionDate < DATEADD(month, 1, '{{ now.YYYY }}-{{ now.MM }}-01')
+    destinationName: "production"
+    outputName: "transactions/{{ now.YYYY }}/{{ now.MM }}/month-{{ now.monthName }}.parquet"
+    format: "parquet"
+    description: "Current month transactions with template-based date range"
+
+  # Example 16: Quarter-based filtering
+  - sourceName: "reporting-db"
+    query: |
+      SELECT * FROM FinancialData 
+      WHERE Year = {{ now.YYYY }} 
+      AND Quarter = {{ now.Q }}
+    destinationName: "archive"
+    outputName: "financial/{{ now.YYYY }}/Q{{ now.Q }}/quarterly-data.yaml"
+    format: "yaml"
+    description: "Financial data filtered by current quarter"
+
+  # Example 17: Week-based data extraction
+  - sourceName: "production-db"
+    query: |
+      SELECT * FROM WeeklyStats 
+      WHERE Year = {{ now.YYYY }} 
+      AND WeekNumber = {{ now.weekOfYear }}
+    destinationName: "production"
+    outputName: "stats/{{ now.YYYY }}/week-{{ now.WW }}/weekly-report.json"
+    format: "json"
+    description: "Weekly statistics for current ISO week"
+
+  # Example 18: Dynamic partition filtering with destination in filename
+  - sourceName: "production-db"
+    query: |
+      SELECT * FROM PartitionedData 
+      WHERE partition_date = '{{ now.YYYY }}-{{ now.MM }}-{{ now.DD }}'
+    destinationName: "production"
+    outputName: "{{ destination.containerName }}/{{ now.datePath }}/partition-{{ now.DD }}.parquet"
+    format: "parquet"
+    description: "Query filtering specific partition with dynamic date"
+
+  # Example 21: Yesterday's data
+  - sourceName: "production-db"
+    query: |
+      SELECT * FROM DailyLogs 
+      WHERE LogDate = DATEADD(day, -1, '{{ now.YYYY }}-{{ now.MM }}-{{ now.DD }}')
+    destinationName: "archive"
+    outputName: "logs/{{ now.YYYY }}/{{ now.MM }}/day-{{ now.DD | minus 1 }}.parquet"
+    format: "parquet"
+    description: "Extract yesterday's logs using date arithmetic"
+
+  # Example 22: Combined table name and query templates
+  - sourceName: "dev-db"
+    tableName: "{{ source.name }}_events_{{ now.YYYY }}"
+    destinationName: "development"
+    outputName: "events/{{ source.name }}/{{ now.yearMonth }}/events.json"
+    format: "json"
+    description: "Both tableName and default query use templates"
+
+  # ========================================
+  # AZURE DATA LAKE STORAGE GEN2 EXAMPLES
+  # ========================================
+  # Data Lake destinations support hierarchical namespace for big data analytics
+  # Perfect for data lakes, delta lakes, and analytics workloads
+
+  # Example 23: Export to Data Lake with partition structure
+  - sourceName: "production-db"
+    query: "SELECT * FROM FactSales WHERE SaleDate >= '2024-01-01'"
+    destinationName: "datalake-prod"
+    outputName: "bronze/sales/year={{ now.YYYY }}/month={{ now.MM }}/day={{ now.DD }}/sales.parquet"
+    format: "parquet"
+    description: "Export to Data Lake with Hive-style partitioning (bronze layer)"
+
+  # Example 24: Analytics export with medallion architecture
+  - sourceName: "reporting-db"
+    query: |
+      SELECT 
+        CustomerID,
+        COUNT(*) as TotalOrders,
+        SUM(OrderAmount) as TotalRevenue,
+        AVG(OrderAmount) as AvgOrderValue
+      FROM Orders
+      WHERE OrderDate >= '{{ now.YYYY }}-{{ now.MM }}-01'
+      GROUP BY CustomerID
+    destinationName: "datalake-prod"
+    outputName: "silver/customer_metrics/year={{ now.YYYY }}/month={{ now.MM }}/customer_orders.parquet"
+    format: "parquet"
+    description: "Aggregated customer metrics for silver layer"
+
+  # Example 25: PostgreSQL to Data Lake for ML pipeline
+  - sourceName: "analytics-postgres"
+    query: |
+      SELECT 
+        event_id,
+        user_id,
+        event_type,
+        event_data,
+        created_at
+      FROM events
+      WHERE created_at >= '{{ now.YYYY }}-{{ now.MM }}-{{ now.DD }}'::timestamp
+      AND created_at < ('{{ now.YYYY }}-{{ now.MM }}-{{ now.DD }}'::timestamp + interval '1 day')
+    destinationName: "datalake-dev"
+    outputName: "raw/events/dt={{ now.YYYY }}-{{ now.MM }}-{{ now.DD }}/events.parquet"
+    format: "parquet"
+    description: "Daily event data to Data Lake for ML training"
+
+  # Example 26: Multi-format export to Data Lake
+  - sourceName: "production-db"
+    query: "SELECT * FROM DimProduct"
+    destinationName: "datalake-prod"
+    outputName: "reference/products/products_{{ now.ISO8601Date }}.{{ export.format }}"
+    format: "json"
+    description: "Product dimension table with JSON format for easy access"
+
+  # Example 27: Large dataset export optimized for Data Lake
+  - sourceName: "reporting-db"
+    query: |
+      SELECT 
+        TransactionID,
+        AccountID,
+        TransactionType,
+        Amount,
+        Currency,
+        TransactionDate,
+        ProcessedDate
+      FROM Transactions
+      WHERE TransactionDate >= '{{ now.YYYY }}-01-01'
+    destinationName: "datalake-prod"
+    outputName: "gold/transactions/year={{ now.YYYY }}/transactions_ytd.parquet"
+    format: "parquet"
+    description: "Year-to-date transactions optimized for analytics (gold layer)"
+
+  # ========================================
+  # AZURE EVENT HUB EXAMPLES
+  # ========================================
+  # Event Hub destinations stream data row-by-row as JSON events
+  # outputName is repurposed as event properties (metadata/headers)
+  # Each database row becomes an individual event in the Event Hub
+
+  # Example 28: Stream real-time sales to Event Hub (simple)
+  - sourceName: "production-db"
+    query: "SELECT OrderId, CustomerId, OrderAmount, OrderDate FROM Orders WHERE OrderDate >= '{{ now.YYYY }}-{{ now.MM }}-{{ now.DD }}'"
+    destinationName: "eventhub-dev"
+    outputName: "partitionKey=orders,type=sales"  # Event properties (not a file path!)
+    description: "Stream today's orders to Event Hub for real-time processing"
+
+  # Example 29: IoT telemetry streaming
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        DeviceId,
+        Temperature,
+        Humidity,
+        Pressure,
+        Timestamp
+      FROM DeviceTelemetry
+      WHERE Timestamp >= DATEADD(hour, -1, GETDATE())
+    destinationName: "eventhub-prod"
+    outputName: "source={{ source.name }},stream=telemetry,hour={{ now.HH }}"
+    description: "Stream last hour of device telemetry for real-time monitoring"
+
+  # Example 30: Change Data Capture (CDC) events
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        ChangeId,
+        TableName,
+        Operation,
+        RecordId,
+        ChangedData,
+        ChangeTimestamp
+      FROM ChangeLog
+      WHERE ChangeTimestamp >= DATEADD(minute, -5, GETDATE())
+    destinationName: "eventhub-mi"
+    outputName: "eventType=cdc,table=all,timestamp={{ utcNow.unixTimestamp }}"
+    description: "Stream database changes for CDC pipeline"
+
+  # Example 31: Application events streaming
+  - sourceName: "reporting-db"
+    query: |
+      SELECT 
+        EventId,
+        UserId,
+        EventType,
+        EventData,
+        IpAddress,
+        CreatedAt
+      FROM ApplicationEvents
+      WHERE CreatedAt >= '{{ utcNow.YYYY }}-{{ utcNow.MM }}-{{ utcNow.DD }}'
+    destinationName: "eventhub-mi-user"
+    outputName: "category=events,environment=production,date={{ utcNow.ISO8601Date }}"
+    description: "Stream application events for analytics and monitoring"
+
+  # Example 32: User activity stream
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        ActivityId,
+        UserId,
+        ActivityType,
+        PageUrl,
+        Duration,
+        Timestamp
+      FROM UserActivity
+      WHERE Timestamp >= DATEADD(hour, -1, GETDATE())
+    destinationName: "eventhub-prod"
+    outputName: "stream=user-activity,hour={{ now.HH }},partition={{ now.mm }}"
+    description: "Stream user activity for real-time personalization"
+
+  # ========================================
+  # AZURE SERVICE BUS EXAMPLES
+  # ========================================
+  # Service Bus destinations stream data as messages to queues or topics
+  # outputName is repurposed as message properties/headers
+  # Supports system properties: sessionId, messageId, correlationId, subject, replyTo, partitionKey
+
+  # Example 33: Order processing queue
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        OrderId,
+        CustomerId,
+        OrderStatus,
+        TotalAmount,
+        OrderDate
+      FROM Orders
+      WHERE OrderStatus = 'Pending' AND OrderDate >= DATEADD(hour, -1, GETDATE())
+    destinationName: "servicebus-queue-dev"
+    outputName: "sessionId=orders,label=process,priority=high"
+    description: "Send pending orders to processing queue"
+
+  # Example 34: Event notification topic
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        EventId,
+        EventType,
+        UserId,
+        EventData,
+        Timestamp
+      FROM SystemEvents
+      WHERE Timestamp >= DATEADD(minute, -5, GETDATE())
+    destinationName: "servicebus-topic-prod"
+    outputName: "subject={{ export.tableName }},correlationId={{ utcNow.unixTimestamp }}"
+    description: "Publish system events to topic for multiple subscribers"
+
+  # Example 35: Notification queue with custom properties
+  - sourceName: "reporting-db"
+    query: |
+      SELECT 
+        NotificationId,
+        UserId,
+        NotificationType,
+        Message,
+        CreatedAt
+      FROM Notifications
+      WHERE IsSent = 0 AND CreatedAt >= DATEADD(minute, -10, GETDATE())
+    destinationName: "servicebus-queue-mi"
+    outputName: "messageId=notif-{{ now.unixTimestamp }},priority=normal,category=email"
+    description: "Queue unsent notifications for delivery"
+
+  # Example 36: Audit log topic
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        AuditId,
+        UserId,
+        Action,
+        TableName,
+        RecordId,
+        Timestamp
+      FROM AuditLog
+      WHERE Timestamp >= DATEADD(minute, -1, GETDATE())
+    destinationName: "servicebus-topic-mi-user"
+    outputName: "subject=audit,correlationId={{ source.name }},timestamp={{ utcNow.ISO8601DateTime }}"
+    description: "Publish audit events to topic for compliance and monitoring"
+
+  # Example 37: Command queue with partition key
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        CommandId,
+        CommandType,
+        Payload,
+        TargetSystem,
+        CreatedAt
+      FROM PendingCommands
+      WHERE Status = 'New'
+    destinationName: "servicebus-queue-dev"
+    outputName: "partitionKey={{ now.YYYY }}-{{ now.MM }}-{{ now.DD }},messageId=cmd-{{ now.unixTimestampMillis }}"
+    description: "Send commands to queue with partitioning for ordered processing"
+
+  # ========================================
+  # RABBITMQ EXAMPLES
+  # ========================================
+  # RabbitMQ destinations stream data as AMQP messages to queues or exchanges
+  # outputName is repurposed for routing keys and message headers
+  # Supports custom headers and routing strategies
+
+  # Example 38: Basic queue publishing
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        OrderId,
+        CustomerId,
+        OrderDate,
+        TotalAmount,
+        Status
+      FROM Orders
+      WHERE CreatedDate >= DATEADD(minute, -5, GETDATE())
+    destinationName: "rabbit-orders"
+    outputName: ""
+    format: "json"
+    description: "Publish new orders to RabbitMQ queue"
+
+  # Example 39: Exchange with routing key
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        EventId,
+        EventType,
+        UserId,
+        Data,
+        Timestamp
+      FROM CustomerEvents
+      WHERE Timestamp >= DATEADD(minute, -1, GETDATE())
+    destinationName: "rabbit-events"
+    outputName: "routingKey=customer.event,exchange=events,priority=high"
+    format: "json"
+    description: "Publish customer events to exchange with routing"
+
+  # Example 40: Multi-tenant routing
+  - sourceName: "saas-db"
+    query: |
+      SELECT 
+        TenantId,
+        UserId,
+        Action,
+        Resource,
+        Timestamp
+      FROM TenantActivity
+      WHERE Timestamp >= DATEADD(hour, -1, GETDATE())
+    destinationName: "rabbit-multitenant"
+    outputName: "routingKey=tenant.activity,tenantId={{ export.tableName }},region=us-east"
+    format: "json"
+    description: "Route tenant activities with dynamic routing keys"
+
+  # Example 41: SSL connection with custom headers
+  - sourceName: "analytics-postgres"
+    query: |
+      SELECT 
+        metric_id,
+        metric_name,
+        metric_value,
+        tags,
+        collected_at
+      FROM metrics
+      WHERE collected_at >= NOW() - INTERVAL '5 minutes'
+    destinationName: "rabbit-secure"
+    outputName: "exchange=metrics,routingKey=analytics.postgres,source=postgres,env=production"
+    format: "json"
+    description: "Publish PostgreSQL metrics to secure RabbitMQ with SSL"
+
+
+
+
+
+
+

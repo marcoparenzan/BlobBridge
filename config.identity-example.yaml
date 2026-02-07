@@ -1,0 +1,124 @@
+# BlobBridge Configuration Example with Identities
+# This demonstrates the new identity-based authentication pattern
+
+# Define reusable identities for Service Principal and Managed Identity authentication
+# These can be referenced by name in both sources and destinations for credential reuse
+identities:
+  # Production Service Principal
+  - name: "prod-sp"
+    type: "ServicePrincipal"
+    tenantId: "00000000-0000-0000-0000-000000000000"
+    clientId: "11111111-1111-1111-1111-111111111111"
+    clientSecret: "your-production-client-secret"
+
+  # Archive Service Principal (different credentials)
+  - name: "archive-sp"
+    type: "ServicePrincipal"
+    tenantId: "00000000-0000-0000-0000-000000000000"
+    clientId: "22222222-2222-2222-2222-222222222222"
+    clientSecret: "your-archive-client-secret"
+
+  # System-assigned Managed Identity
+  - name: "system-mi"
+    type: "ManagedIdentity"
+    # No managedIdentityClientId for system-assigned
+
+  # User-assigned Managed Identity
+  - name: "user-mi"
+    type: "ManagedIdentity"
+    managedIdentityClientId: "33333333-3333-3333-3333-333333333333"
+
+# Data sources
+sources:
+  - name: "production-db"
+    type: "SqlServer"
+    connectionString: "Server=prod.database.windows.net;Database=ProdDB;User Id=user;Password=pass;"
+
+  - name: "analytics-db"
+    type: "PostgreSql"
+    connectionString: "Host=postgres.server.com;Database=analytics;Username=user;Password=pass;Port=5432;"
+
+# Destinations using identity references
+destinations:
+  # Development with connection string (backward compatible)
+  - name: "dev-storage"
+    type: "AzureBlobStorage"
+    authMethod: "ConnectionString"
+    connectionString: "DefaultEndpointsProtocol=https;AccountName=devaccount;AccountKey=key;..."
+    containerName: "dev-exports"
+
+  # Production using Service Principal identity
+  - name: "prod-storage"
+    type: "AzureBlobStorage"
+    authMethod: "Identity"
+    identityName: "prod-sp"  # References identity defined above
+    storageAccountUrl: "https://prodaccount.blob.core.windows.net"
+    containerName: "prod-exports"
+
+  # Archive using different Service Principal
+  - name: "archive-storage"
+    type: "AzureBlobStorage"
+    authMethod: "Identity"
+    identityName: "archive-sp"  # Different identity, different credentials
+    storageAccountUrl: "https://archiveaccount.blob.core.windows.net"
+    containerName: "archive-data"
+
+  # System-assigned Managed Identity (for Azure VMs/App Services)
+  - name: "mi-storage-system"
+    type: "AzureBlobStorage"
+    authMethod: "Identity"
+    identityName: "system-mi"
+    storageAccountUrl: "https://mistorageaccount.blob.core.windows.net"
+    containerName: "mi-exports"
+
+  # User-assigned Managed Identity
+  - name: "mi-storage-user"
+    type: "AzureBlobStorage"
+    authMethod: "Identity"
+    identityName: "user-mi"
+    storageAccountUrl: "https://mistorageaccount.blob.core.windows.net"
+    containerName: "user-mi-exports"
+
+  # SAS Token (no identity needed)
+  - name: "temp-storage"
+    type: "AzureBlobStorage"
+    authMethod: "SasToken"
+    storageAccountUrl: "https://tempaccount.blob.core.windows.net"
+    sasToken: "sv=2023-01-03&ss=b&srt=sco&sp=rwdlacx&se=2024-12-31T23:59:59Z&..."
+    containerName: "temp-exports"
+
+batchSize: 1000
+
+exports:
+  # Export to production using Service Principal
+  - sourceName: "production-db"
+    tableName: "Customers"
+    destinationName: "prod-storage"  # Uses prod-sp identity
+    outputName: "customers/{{ now.datePath }}/data.parquet"
+    format: "parquet"
+    description: "Customers to production with SP auth"
+
+  # Export to archive using different Service Principal
+  - sourceName: "production-db"
+    query: "SELECT * FROM Orders WHERE OrderDate >= '{{ now.YYYY }}-01-01'"
+    destinationName: "archive-storage"  # Uses archive-sp identity
+    outputName: "archive/{{ now.YYYY }}/orders.parquet"
+    format: "parquet"
+    description: "Orders to archive with different SP"
+
+  # Export using Managed Identity
+  - sourceName: "analytics-db"
+    tableName: "Events"
+    destinationName: "mi-storage-system"  # Uses system-mi identity
+    outputName: "events/{{ now.yearMonthDay }}/events.json"
+    format: "json"
+    description: "Events using Managed Identity (no secrets!)"
+
+  # Multiple destinations can share the same identity
+  - sourceName: "production-db"
+    tableName: "Products"
+    destinationName: "prod-storage"  # Reuses prod-sp identity
+    outputName: "products/{{ now.datePath }}/products.parquet"
+    format: "parquet"
+    description: "Products also using prod-sp identity"
+
