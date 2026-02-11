@@ -5,6 +5,14 @@ All notable changes to BlobBridge will be documented in this file.
 ## [Unreleased]
 
 ### Added
+### Fixed
+### Changed
+
+---
+
+## [1.0.0] - 2026-02-11
+
+### Added
 - **Custom Parameters Feature** (NEW):
   - **YAML Parameters**: Define default parameters in configuration file
   - **CLI Override**: Override parameters from command line with `--param key=value`
