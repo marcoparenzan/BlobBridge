@@ -86,9 +86,36 @@ destinations:
 
 ## Installation
 
+### Option 1: Download Pre-built Executable (Recommended)
+
+Download the latest release for your platform from the [Releases](https://github.com/marcoparenzan/BlobBridge/releases) page.
+
+Available platforms:
+- **Windows** (x64): `BlobBridge.exe`
+- **Linux** (x64): `BlobBridge`
+- **macOS** (Intel): `BlobBridge`
+- **macOS** (Apple Silicon): `BlobBridge`
+
+No .NET installation required - these are self-contained executables.
+
+### Option 2: Build from Source
+
+#### Prerequisites
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later
+
+#### Quick Build
 ```bash
+# Using build script (Linux/macOS)
+./build.sh
+
+# Using build script (Windows)
+.\build.ps1
+
+# Manual build
 dotnet build -c Release
 ```
+
+For detailed build instructions and cross-platform builds, see [BUILD.md](BUILD.md).
 
 ## Configuration
 
