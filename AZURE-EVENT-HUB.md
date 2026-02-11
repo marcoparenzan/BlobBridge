@@ -1,6 +1,6 @@
 # Azure Event Hub Support
 
-BlobBridge supports Azure Event Hubs as a destination for **streaming database data in real-time**. Unlike storage destinations (Blob/Data Lake) that create files, Event Hub destinations stream each database row as an individual JSON event, enabling real-time analytics, monitoring, and event-driven architectures.
+BlobBridge supports Azure Event Hubs as a destination for **streaming database data in real-time**. Unlike storage destinations (Blob/Data Lake) that create files, Event Hub destinations send the entire query result as a single event containing all rows in JSON, YAML, or Parquet format, enabling real-time analytics, monitoring, and event-driven architectures.
 
 ## When to Use Azure Event Hubs
 
@@ -32,8 +32,8 @@ BlobBridge supports Azure Event Hubs as a destination for **streaming database d
 | **Latency** | Minutes to hours | Seconds to milliseconds |
 | **Use Case** | Historical analysis, ML training | Real-time analytics, monitoring |
 | **Retention** | Unlimited (pay per GB) | 1-90 days (pay per throughput) |
-| **Output** | Single file per export | Individual events per row |
-| **Format** | User-selectable format | JSON only (row-level) |
+| **Output** | Single file per export | Single event per export |
+| **Format** | User-selectable format | JSON/YAML/Parquet (all rows) |
 
 ---
 
@@ -77,7 +77,7 @@ destinations:
 exports:
   - destinationName: "eventhub"
     outputName: "partitionKey=orders,type=sales"  # Event properties (metadata)
-    # No 'format' - always JSON events
+    format: "json"  # Optional: json (default), yaml, or parquet
 ```
 
 ---
@@ -215,7 +215,7 @@ destinations:
 
 ### How Data is Streamed
 
-Each database **row** becomes an **individual Event Hub event**:
+The entire query result is sent as a **single Event Hub event** containing all rows:
 
 ```sql
 -- SQL Query
@@ -233,32 +233,52 @@ OrderId | CustomerId | OrderAmount | OrderDate
 1003    | C001       | 300.00      | 2024-01-15
 ```
 
-**Event Hub Output (3 events):**
+**Event Hub Output (1 event with all rows):**
+
+**JSON Format (default):**
 ```json
-// Event 1
-{
-  "OrderId": 1001,
-  "CustomerId": "C001",
-  "OrderAmount": 250.00,
-  "OrderDate": "2024-01-15T00:00:00"
-}
-
-// Event 2
-{
-  "OrderId": 1002,
-  "CustomerId": "C002",
-  "OrderAmount": 150.00,
-  "OrderDate": "2024-01-15T00:00:00"
-}
-
-// Event 3
-{
-  "OrderId": 1003,
-  "CustomerId": "C001",
-  "OrderAmount": 300.00,
-  "OrderDate": "2024-01-15T00:00:00"
-}
+[
+  {
+    "OrderId": 1001,
+    "CustomerId": "C001",
+    "OrderAmount": 250.00,
+    "OrderDate": "2024-01-15T00:00:00"
+  },
+  {
+    "OrderId": 1002,
+    "CustomerId": "C002",
+    "OrderAmount": 150.00,
+    "OrderDate": "2024-01-15T00:00:00"
+  },
+  {
+    "OrderId": 1003,
+    "CustomerId": "C001",
+    "OrderAmount": 300.00,
+    "OrderDate": "2024-01-15T00:00:00"
+  }
+]
 ```
+
+**YAML Format:**
+```yaml
+- OrderId: 1001
+  CustomerId: C001
+  OrderAmount: 250.00
+  OrderDate: '2024-01-15T00:00:00'
+- OrderId: 1002
+  CustomerId: C002
+  OrderAmount: 150.00
+  OrderDate: '2024-01-15T00:00:00'
+- OrderId: 1003
+  CustomerId: C001
+  OrderAmount: 300.00
+  OrderDate: '2024-01-15T00:00:00'
+```
+
+**Parquet Format:**
+- Binary columnar format
+- ContentType: `application/octet-stream`
+- Ideal for large datasets and analytics workloads
 
 ### Event Properties (Custom Metadata)
 
@@ -274,18 +294,21 @@ exports:
 
 **Generated Event:**
 ```json
+// Event Body (ContentType: application/json)
+[
+  {
+    "OrderId": 1001,
+    "CustomerId": "C001",
+    "OrderAmount": 250.00
+  },
+  // ... more rows
+]
+
+// Event Properties (metadata)
 {
-  // Event body (row data)
-  "OrderId": 1001,
-  "CustomerId": "C001",
-  "OrderAmount": 250.00,
-  
-  // Properties (from outputName)
-  "Properties": {
-    "partitionKey": "orders",
-    "type": "sales",
-    "region": "US"
-  }
+  "partitionKey": "orders",
+  "type": "sales",
+  "region": "US"
 }
 ```
 
@@ -393,31 +416,40 @@ exports:
 
 ---
 
-## Batching and Performance
+## Performance Considerations
 
-### Automatic Batching
+### Single Event per Export
 
-BlobBridge automatically batches events for optimal throughput:
+BlobBridge sends the entire query result as a single event:
 
-- Events are batched up to Event Hub limits (~1MB per batch)
-- Batch is sent when full or at end of query results
-- Maximizes throughput while minimizing API calls
+- All rows are loaded into memory and serialized
+- Single event sent to Event Hub
+- Event size limited by Event Hub max message size (~1MB)
 
-### Performance Considerations
+### Large Datasets
 
 ```yaml
-# High-volume streaming (millions of rows)
+# For large datasets, consider limiting rows
 exports:
   - sourceName: "production-db"
-    query: "SELECT * FROM LargeTable WHERE ..."
+    query: |
+      SELECT TOP 1000 * 
+      FROM LargeTable 
+      WHERE Timestamp >= DATEADD(minute, -5, GETDATE())
     destinationName: "eventhub-prod"
-    # BlobBridge streams row-by-row, batches automatically
+    # Limit result size to stay within Event Hub message limits
 ```
 
-**Throughput:**
-- Tested up to **10,000 events/second**
-- Limited by Event Hub throughput units (TUs)
-- 1 TU = 1 MB/s ingress or 1000 events/s
+**Recommendations:**
+- **Small to Medium datasets** (<1000 rows): Use JSON/YAML format
+- **Large datasets** (>1000 rows): Use Parquet format for better compression
+- **Very large datasets**: Consider using Blob Storage instead or filter query results
+- **Memory usage**: All rows loaded in memory before sending
+
+**Event Hub Limits:**
+- Standard tier: 1 MB max message size
+- Premium tier: 1 MB max message size
+- Each export creates 1 event regardless of row count
 
 ---
 
@@ -449,9 +481,15 @@ public static async Task Run(
 {
     foreach (var eventData in events)
     {
-        var order = JsonSerializer.Deserialize<Order>(eventData.EventBody);
-        log.LogInformation($"Processing order: {order.OrderId}");
-        
+        // Deserialize array of orders from single event
+        var orders = JsonSerializer.Deserialize<List<Order>>(eventData.EventBody);
+        log.LogInformation($"Processing {orders.Count} orders");
+
+        foreach (var order in orders)
+        {
+            log.LogInformation($"Order: {order.OrderId}");
+        }
+
         // Access custom properties
         var partitionKey = eventData.Properties["partitionKey"];
         var type = eventData.Properties["type"];

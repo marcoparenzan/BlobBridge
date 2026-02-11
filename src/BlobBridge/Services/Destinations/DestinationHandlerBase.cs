@@ -9,6 +9,8 @@ namespace BlobBridge.Services.Destinations;
 /// </summary>
 public abstract class DestinationHandlerBase : IDestinationHandler
 {
+    protected Dictionary<string, string>? CustomParameters { get; private set; }
+
     public abstract string[] SupportedTypes { get; }
 
     public virtual bool SupportsDestination(string destinationType)
@@ -23,6 +25,7 @@ public abstract class DestinationHandlerBase : IDestinationHandler
         QueryExport export,
         Source source,
         Identity[] identities,
+        Dictionary<string, string>? customParameters,
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken);
 
@@ -31,6 +34,14 @@ public abstract class DestinationHandlerBase : IDestinationHandler
     /// </summary>
     protected string RenderTemplate(string template, QueryExport export, Source source, Destination destination)
     {
-        return TemplateRenderer.Render(template, export, source, destination);
+        return TemplateRenderer.Render(template, export, source, destination, CustomParameters);
+    }
+
+    /// <summary>
+    /// Sets the custom parameters for this handler instance
+    /// </summary>
+    protected void SetCustomParameters(Dictionary<string, string>? customParameters)
+    {
+        CustomParameters = customParameters;
     }
 }

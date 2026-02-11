@@ -28,9 +28,11 @@ public class RabbitMQHandler : DestinationHandlerBase
         QueryExport export,
         Source source,
         Identity[] identities,
+        Dictionary<string, string>? customParameters,
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken)
     {
+        SetCustomParameters(customParameters);
         progress?.Report(new ExportProgress { Stage = "Sending to RabbitMQ", Percentage = 40 });
 
         return await SendToRabbitMQAsync(

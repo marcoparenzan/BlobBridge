@@ -1,0 +1,88 @@
+# Define default parameters in YAML (can be overridden by command line)
+parameters:
+  environment: "dev"
+  region: "us-east-1"
+  country: "USA"
+  year: "2024"
+  quarter: "1"
+  startDate: "2024-01-01"
+  endDate: "2024-03-31"
+
+sources:
+  - name: "production-db"
+    type: "SqlServer"
+    connectionString: "Server=myserver.database.windows.net;Database=ProductionDB;User Id=admin;Password=mypassword;"
+
+destinations:
+  - name: "data-lake-storage"
+    type: "AzureDataLake"
+    authMethod: "Identity"
+    identityName: "prod-identity"
+    storageAccountUrl: "https://mystorageaccount.dfs.core.windows.net"
+    fileSystemName: "exports"
+
+identities:
+  - name: "prod-identity"
+    type: "ManagedIdentity"
+
+exports:
+  # Example 1: Using custom parameters in query filters
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        OrderId,
+        CustomerId,
+        OrderAmount,
+        OrderDate,
+        Region
+      FROM Orders
+      WHERE OrderDate BETWEEN '{{ parameters.startDate }}' AND '{{ parameters.endDate }}'
+        AND Region = '{{ parameters.region }}'
+        AND Status = 'completed'
+    destinationName: "data-lake-storage"
+    outputName: "orders/{{ parameters.environment }}/{{ parameters.region }}/year={{ parameters.year }}/orders-{{ utcNow.date }}.parquet"
+    format: "parquet"
+    description: "Export completed orders for {{ parameters.region }} in {{ parameters.environment }}"
+
+  # Example 2: Using parameters for dynamic table names
+  - sourceName: "production-db"
+    tableName: "Sales_{{ parameters.year }}_{{ parameters.quarter }}"
+    destinationName: "data-lake-storage"
+    outputName: "sales/{{ parameters.environment }}/{{ parameters.year }}/Q{{ parameters.quarter }}/sales-{{ utcNow.date }}.json"
+    format: "json"
+    description: "Export sales data for Q{{ parameters.quarter }} {{ parameters.year }}"
+
+  # Example 3: Environment-specific exports
+  - sourceName: "production-db"
+    query: |
+      SELECT * FROM Customers
+      WHERE Country = '{{ parameters.country }}'
+        AND IsActive = 1
+    destinationName: "data-lake-storage"
+    outputName: "customers/{{ parameters.environment }}/{{ parameters.country }}/customers-{{ utcNow.year }}-{{ utcNow.month | string.pad_left 2 '0' }}-{{ utcNow.day | string.pad_left 2 '0' }}.parquet"
+    format: "parquet"
+    description: "Export active customers for {{ parameters.country }}"
+
+# How to run this configuration:
+#
+# 1. With defaults from YAML:
+# blobbridge config-with-parameters-example.yaml
+#
+# 2. Override specific parameters:
+# blobbridge config-with-parameters-example.yaml --param environment=prod
+#
+# 3. Override multiple parameters for production:
+# blobbridge config-with-parameters-example.yaml \
+#   --param environment=prod \
+#   --param region=eu-west-1 \
+#   --param country=UK
+#
+# 4. Completely override for different quarter:
+# blobbridge config-with-parameters-example.yaml \
+#   --param environment=prod \
+#   --param region=eu-west-1 \
+#   --param country=UK \
+#   --param year=2024 \
+#   --param quarter=2 \
+#   --param startDate=2024-04-01 \
+#   --param endDate=2024-06-30

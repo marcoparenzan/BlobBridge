@@ -38,11 +38,12 @@ public class SqlExportService
         Source source,
         Destination destination,
         Identity[] identities = null,
+        Dictionary<string, string>? customParameters = null,
         IProgress<ExportProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         // Render output name template
-        var outputName = TemplateRenderer.Render(export.OutputName, export, source, destination);
+        var outputName = TemplateRenderer.Render(export.OutputName, export, source, destination, customParameters);
 
         var result = new SqlExportResult
         {
@@ -56,7 +57,7 @@ public class SqlExportService
         {
             // Build the SQL query
             var tableName = !string.IsNullOrEmpty(export.TableName)
-                ? TemplateRenderer.Render(export.TableName, export, source, destination)
+                ? TemplateRenderer.Render(export.TableName, export, source, destination, customParameters)
                 : string.Empty;
 
             var query = !string.IsNullOrEmpty(export.Query)
@@ -64,7 +65,7 @@ public class SqlExportService
                 : $"SELECT * FROM {tableName}";
 
             // Render query template
-            query = TemplateRenderer.Render(query, export, source, destination);
+            query = TemplateRenderer.Render(query, export, source, destination, customParameters);
 
             var sourceType = source.Type.ToLowerInvariant();
             var dbTypeName = sourceType switch
@@ -94,7 +95,7 @@ public class SqlExportService
 
             // Delegate to handler
             result.RowsProcessed = await handler.ExportAsync(
-                reader, outputName, destination, export, source, identities, progress, cancellationToken);
+                reader, outputName, destination, export, source, identities, customParameters, progress, cancellationToken);
 
             progress?.Report(new ExportProgress { Stage = "Completed", Percentage = 100 });
 

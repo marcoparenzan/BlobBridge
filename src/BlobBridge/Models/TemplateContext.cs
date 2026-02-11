@@ -29,4 +29,9 @@ public class TemplateContext
     /// Current UTC timestamp
     /// </summary>
     public DateTimeInfo UtcNow { get; set; } = new();
+
+    /// <summary>
+    /// Custom parameters passed from command line
+    /// </summary>
+    public Dictionary<string, string> Parameters { get; set; } = new();
 }

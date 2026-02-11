@@ -28,9 +28,11 @@ public class ServiceBusHandler : DestinationHandlerBase
         QueryExport export,
         Source source,
         Identity[] identities,
+        Dictionary<string, string>? customParameters,
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken)
     {
+        SetCustomParameters(customParameters);
         var entityType = !string.IsNullOrEmpty(destination.QueueName) ? "queue" : "topic";
         progress?.Report(new ExportProgress { Stage = $"Sending to Service Bus {entityType}", Percentage = 40 });
 

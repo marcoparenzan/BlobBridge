@@ -16,6 +16,10 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
         [CommandArgument(0, "<CONFIG_FILE>")]
         [Description("Path to YAML configuration file")]
         public string ConfigFile { get; set; } = string.Empty;
+
+        [CommandOption("--param|-p")]
+        [Description("Custom parameters in key=value format (can be specified multiple times)")]
+        public string[] Parameters { get; set; } = Array.Empty<string>();
     }
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -67,7 +71,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
 
                 if (!identityNames.Add(identity.Name))
                 {
-                    AnsiConsole.MarkupLine($"[red]Error:[/] Duplicate identity name: '{identity.Name}'");
+                    AnsiConsole.MarkupLine($"[red]Error:[/] Duplicate identity name: '{identity.Name.EscapeMarkup()}'");
                     return 1;
                 }
 
@@ -76,7 +80,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
 
                 if (!validIdentityTypes.Contains(identityType))
                 {
-                    AnsiConsole.MarkupLine($"[red]Error:[/] Identity '{identity.Name}': Invalid type '{identity.Type}'. Valid types: ServicePrincipal, ManagedIdentity");
+                    AnsiConsole.MarkupLine($"[red]Error:[/] Identity '{identity.Name.EscapeMarkup()}': Invalid type '{identity.Type.EscapeMarkup()}'. Valid types: ServicePrincipal, ManagedIdentity");
                     return 1;
                 }
 
@@ -85,17 +89,17 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
                 {
                     if (string.IsNullOrEmpty(identity.TenantId))
                     {
-                        AnsiConsole.MarkupLine($"[red]Error:[/] Identity '{identity.Name}': tenantId is required for ServicePrincipal");
+                        AnsiConsole.MarkupLine($"[red]Error:[/] Identity '{identity.Name.EscapeMarkup()}': tenantId is required for ServicePrincipal");
                         return 1;
                     }
                     if (string.IsNullOrEmpty(identity.ClientId))
                     {
-                        AnsiConsole.MarkupLine($"[red]Error:[/] Identity '{identity.Name}': clientId is required for ServicePrincipal");
+                        AnsiConsole.MarkupLine($"[red]Error:[/] Identity '{identity.Name.EscapeMarkup()}': clientId is required for ServicePrincipal");
                         return 1;
                     }
                     if (string.IsNullOrEmpty(identity.ClientSecret))
                     {
-                        AnsiConsole.MarkupLine($"[red]Error:[/] Identity '{identity.Name}': clientSecret is required for ServicePrincipal");
+                        AnsiConsole.MarkupLine($"[red]Error:[/] Identity '{identity.Name.EscapeMarkup()}': clientSecret is required for ServicePrincipal");
                         return 1;
                     }
                 }
@@ -125,7 +129,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
 
             if (!sourceNames.Add(src.Name))
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] Duplicate source name: '{src.Name}'");
+                AnsiConsole.MarkupLine($"[red]Error:[/] Duplicate source name: '{src.Name.EscapeMarkup()}'");
                 return 1;
             }
 
@@ -134,21 +138,21 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
             {
                 if (!identityNames.Contains(src.IdentityName))
                 {
-                    AnsiConsole.MarkupLine($"[red]Error:[/] Source '{src.Name}': Identity '{src.IdentityName}' not found");
+                    AnsiConsole.MarkupLine($"[red]Error:[/] Source '{src.Name.EscapeMarkup()}': Identity '{src.IdentityName.EscapeMarkup()}' not found");
                     return 1;
                 }
                 // If identity is specified, connection string is optional (for Azure SQL with Managed Identity)
             }
             else if (string.IsNullOrEmpty(src.ConnectionString))
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] Source '{src.Name}': Either connectionString or identityName is required");
+                AnsiConsole.MarkupLine($"[red]Error:[/] Source '{src.Name.EscapeMarkup()}': Either connectionString or identityName is required");
                 return 1;
             }
 
             var validTypes = new[] { "sqlserver", "postgresql" };
             if (!validTypes.Contains(src.Type.ToLowerInvariant()))
             {
-                AnsiConsole.MarkupLine($"[yellow]Warning:[/] Source '{src.Name}': Type '{src.Type}' may not be supported. Supported types: SqlServer, PostgreSql");
+                AnsiConsole.MarkupLine($"[yellow]Warning:[/] Source '{src.Name.EscapeMarkup()}': Type '{src.Type.EscapeMarkup()}' may not be supported. Supported types: SqlServer, PostgreSql");
             }
         }
 
@@ -170,7 +174,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
 
             if (!destinationNames.Add(dest.Name))
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] Duplicate destination name: '{dest.Name}'");
+                AnsiConsole.MarkupLine($"[red]Error:[/] Duplicate destination name: '{dest.Name.EscapeMarkup()}'");
                 return 1;
             }
 
@@ -180,7 +184,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
 
             if (!validDestTypes.Contains(destType))
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': Invalid type '{dest.Type}'. Valid options: AzureBlobStorage, AzureDataLake, EventHub, ServiceBus, RabbitMQ");
+                AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': Invalid type '{dest.Type.EscapeMarkup()}'. Valid options: AzureBlobStorage, AzureDataLake, EventHub, ServiceBus, RabbitMQ");
                 return 1;
             }
 
@@ -190,7 +194,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
 
             if (!validAuthMethods.Contains(authMethod))
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': Invalid authMethod '{dest.AuthMethod}'. Valid options: ConnectionString, Identity, SasToken");
+                AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': Invalid authMethod '{dest.AuthMethod.EscapeMarkup()}'. Valid options: ConnectionString, Identity, SasToken");
                 return 1;
             }
 
@@ -207,7 +211,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
                 case "connectionstring":
                     if (string.IsNullOrEmpty(dest.ConnectionString))
                     {
-                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': connectionString is required for ConnectionString auth method");
+                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': connectionString is required for ConnectionString auth method");
                         return 1;
                     }
                     break;
@@ -218,7 +222,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
                     {
                         if (string.IsNullOrEmpty(dest.EventHubNamespace))
                         {
-                            AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': eventHubNamespace is required for EventHub with Identity auth method");
+                            AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': eventHubNamespace is required for EventHub with Identity auth method");
                             return 1;
                         }
                     }
@@ -226,7 +230,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
                     {
                         if (string.IsNullOrEmpty(dest.ServiceBusNamespace))
                         {
-                            AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': serviceBusNamespace is required for ServiceBus with Identity auth method");
+                            AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': serviceBusNamespace is required for ServiceBus with Identity auth method");
                             return 1;
                         }
                     }
@@ -234,19 +238,19 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
                     {
                         if (string.IsNullOrEmpty(dest.StorageAccountUrl))
                         {
-                            AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': storageAccountUrl is required for Identity auth method");
+                            AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': storageAccountUrl is required for Identity auth method");
                             return 1;
                         }
                     }
 
                     if (string.IsNullOrEmpty(dest.IdentityName))
                     {
-                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': identityName is required for Identity auth method");
+                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': identityName is required for Identity auth method");
                         return 1;
                     }
                     if (!identityNames.Contains(dest.IdentityName))
                     {
-                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': Identity '{dest.IdentityName}' not found");
+                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': Identity '{dest.IdentityName.EscapeMarkup()}' not found");
                         return 1;
                     }
                     break;
@@ -254,18 +258,18 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
                 case "sastoken":
                     if (isEventHub || isServiceBus)
                     {
-                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': SasToken auth method is not supported for EventHub or ServiceBus destinations");
+                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': SasToken auth method is not supported for EventHub or ServiceBus destinations");
                         return 1;
                     }
 
                     if (string.IsNullOrEmpty(dest.StorageAccountUrl))
                     {
-                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': storageAccountUrl is required for SasToken auth method");
+                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': storageAccountUrl is required for SasToken auth method");
                         return 1;
                     }
                     if (string.IsNullOrEmpty(dest.SasToken))
                     {
-                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': sasToken is required for SasToken auth method");
+                        AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': sasToken is required for SasToken auth method");
                         return 1;
                     }
                     break;
@@ -277,14 +281,14 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
             {
                 if (string.IsNullOrEmpty(dest.RabbitMQHost))
                 {
-                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': rabbitMQHost is required for RabbitMQ type");
+                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': rabbitMQHost is required for RabbitMQ type");
                     return 1;
                 }
 
                 // Either queueName or exchange should be specified
                 if (string.IsNullOrEmpty(dest.RabbitMQQueueName) && string.IsNullOrEmpty(dest.RabbitMQExchange))
                 {
-                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': either rabbitMQQueueName or rabbitMQExchange is required for RabbitMQ type");
+                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': either rabbitMQQueueName or rabbitMQExchange is required for RabbitMQ type");
                     return 1;
                 }
             }
@@ -296,7 +300,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
             {
                 if (string.IsNullOrEmpty(dest.FileSystemName))
                 {
-                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': fileSystemName is required for AzureDataLake type");
+                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': fileSystemName is required for AzureDataLake type");
                     return 1;
                 }
             }
@@ -304,7 +308,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
             {
                 if (string.IsNullOrEmpty(dest.EventHubName))
                 {
-                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': eventHubName is required for EventHub type");
+                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': eventHubName is required for EventHub type");
                     return 1;
                 }
             }
@@ -316,13 +320,13 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
 
                 if (!hasQueue && !hasTopic)
                 {
-                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': either queueName or topicName is required for ServiceBus type");
+                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': either queueName or topicName is required for ServiceBus type");
                     return 1;
                 }
 
                 if (hasQueue && hasTopic)
                 {
-                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': specify either queueName or topicName, not both");
+                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': specify either queueName or topicName, not both");
                     return 1;
                 }
             }
@@ -330,7 +334,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
             {
                 if (string.IsNullOrEmpty(dest.ContainerName))
                 {
-                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name}': containerName is required for AzureBlobStorage type");
+                    AnsiConsole.MarkupLine($"[red]Error:[/] Destination '{dest.Name.EscapeMarkup()}': containerName is required for AzureBlobStorage type");
                     return 1;
                 }
             }
@@ -357,7 +361,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
             // Check if source exists
             if (!sourceNames.Contains(export.SourceName))
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] Export #{i + 1}: Source '{export.SourceName}' not found");
+                AnsiConsole.MarkupLine($"[red]Error:[/] Export #{i + 1}: Source '{export.SourceName.EscapeMarkup()}' not found");
                 return 1;
             }
 
@@ -376,7 +380,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
             // Check if destination exists
             if (!destinationNames.Contains(export.DestinationName))
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] Export #{i + 1}: Destination '{export.DestinationName}' not found");
+                AnsiConsole.MarkupLine($"[red]Error:[/] Export #{i + 1}: Destination '{export.DestinationName.EscapeMarkup()}' not found");
                 return 1;
             }
 
@@ -390,7 +394,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
             var format = export.Format.ToLowerInvariant();
             if (format != "parquet" && format != "json" && format != "yaml" && format != "yml")
             {
-                AnsiConsole.MarkupLine($"[red]Error:[/] Export #{i + 1}: Invalid format '{export.Format}'. Supported formats: parquet, json, yaml");
+                AnsiConsole.MarkupLine($"[red]Error:[/] Export #{i + 1}: Invalid format '{export.Format.EscapeMarkup()}'. Supported formats: parquet, json, yaml");
                 return 1;
             }
 
@@ -595,6 +599,55 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
         AnsiConsole.Write(exportsTable);
         AnsiConsole.WriteLine();
 
+        // Merge custom parameters from YAML and command line
+        // Command line parameters override YAML parameters
+        var customParameters = new Dictionary<string, string>();
+
+        // First, load parameters from YAML configuration
+        if (config.Parameters != null && config.Parameters.Count > 0)
+        {
+            foreach (var param in config.Parameters)
+            {
+                customParameters[param.Key] = param.Value;
+            }
+        }
+
+        // Then, override with command line parameters
+        if (settings.Parameters != null && settings.Parameters.Length > 0)
+        {
+            foreach (var param in settings.Parameters)
+            {
+                var parts = param.Split('=', 2);
+                if (parts.Length == 2)
+                {
+                    var key = parts[0].Trim();
+                    var value = parts[1].Trim();
+                    customParameters[key] = value;
+                }
+                else
+                {
+                    AnsiConsole.MarkupLine($"[yellow]Warning:[/] Invalid parameter format '{param}'. Expected 'key=value'");
+                }
+            }
+        }
+
+        // Display final parameters (if any)
+        if (customParameters.Count > 0)
+        {
+            AnsiConsole.MarkupLine("[bold]Custom parameters:[/]");
+            foreach (var param in customParameters.OrderBy(p => p.Key))
+            {
+                var source = (config.Parameters != null && config.Parameters.ContainsKey(param.Key) && 
+                             (settings.Parameters == null || !settings.Parameters.Any(p => p.StartsWith($"{param.Key.EscapeMarkup()}="))))
+                    ? "[dim](from YAML)[/]"
+                    : (settings.Parameters != null && settings.Parameters.Any(p => p.StartsWith($"{param.Key.EscapeMarkup()}=")))
+                        ? "[dim](from CLI)[/]"
+                        : "";
+                AnsiConsole.MarkupLine($"  [cyan]{param.Key.EscapeMarkup()}[/] = [yellow]{param.Value.EscapeMarkup()}[/] {source}");
+            }
+            AnsiConsole.WriteLine();
+        }
+
         // Execute export process for each query
         int successCount = 0;
         int failureCount = 0;
@@ -625,7 +678,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
                         var source = config.Sources.FirstOrDefault(s => s.Name == export.SourceName);
                         if (source == null)
                         {
-                            AnsiConsole.MarkupLine($"[red]✗[/] {exportName}: Source '{export.SourceName}' not found");
+                            AnsiConsole.MarkupLine($"[red]✗[/] {exportName.EscapeMarkup()}: Source '{export.SourceName.EscapeMarkup()}' not found");
                             failureCount++;
                             overallTask.Increment(1);
                             continue;
@@ -635,7 +688,7 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
                         var destination = config.Destinations.FirstOrDefault(d => d.Name == export.DestinationName);
                         if (destination == null)
                         {
-                            AnsiConsole.MarkupLine($"[red]✗[/] {exportName}: Destination '{export.DestinationName}' not found");
+                            AnsiConsole.MarkupLine($"[red]✗[/] {exportName.EscapeMarkup()}: Destination '{export.DestinationName.EscapeMarkup()}' not found");
                             failureCount++;
                             overallTask.Increment(1);
                             continue;
@@ -644,17 +697,17 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
                         var exportTask = ctx.AddTask($"[cyan]{exportName}[/]");
                         exportTask.MaxValue = 100;
 
-                        AnsiConsole.MarkupLine($"\n[bold]Processing export {i + 1}/{config.Exports.Length}:[/] {exportName} → [{source.Name}] to [{destination.Name}]");
+                        AnsiConsole.MarkupLine($"\n[bold]Processing export {i + 1}/{config.Exports.Length}:[/] {exportName.EscapeMarkup()} → {source.Name.EscapeMarkup()} to {destination.Name.EscapeMarkup()}");
 
                         // Create progress reporter
                         var progress = new Progress<ExportProgress>(p =>
                         {
-                            exportTask.Description = $"[cyan]{exportName}[/] - {p.Stage}";
+                            exportTask.Description = $"[cyan]{exportName.EscapeMarkup()}[/] - {p.Stage.EscapeMarkup()}";
                             exportTask.Value = p.Percentage;
                         });
 
                         // Execute the actual export
-                        var result = await exporter.ExecuteAsync(export, source, destination, config.Identities, progress, cancellationToken);
+                        var result = await exporter.ExecuteAsync(export, source, destination, config.Identities, customParameters, progress, cancellationToken);
                         exportResults.Add(result);
 
                         exportTask.Value = 100;
@@ -664,23 +717,23 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
                         {
                             var fileSize = result.FileSize / 1024.0 / 1024.0; // Convert to MB
                             AnsiConsole.MarkupLine(
-                                $"[green]✓[/] {exportName} → [{source.Name}] to [{destination.Name}] {export.OutputName} " +
+                                $"[green]✓[/] {exportName.EscapeMarkup()} → {source.Name.EscapeMarkup()} to {destination.Name.EscapeMarkup()} {export.OutputName.EscapeMarkup()} " +
                                 $"[dim]({result.RowsProcessed:N0} rows, {fileSize:F2} MB, {result.Duration.TotalSeconds:F1}s)[/]"
                             );
                             successCount++;
                         }
                         else
                         {
-                            AnsiConsole.MarkupLine($"[red]✗[/] {exportName}: {result.ErrorMessage}");
+                            AnsiConsole.MarkupLine($"[red]✗[/] {exportName.EscapeMarkup()}: {result.ErrorMessage.EscapeMarkup()}");
                             failureCount++;
                         }
                     }
                     catch (Exception ex)
                     {
-                        AnsiConsole.MarkupLine($"[red]✗[/] {exportName}: {ex.Message}");
+                        AnsiConsole.MarkupLine($"[red]✗[/] {exportName.EscapeMarkup()}: {ex.Message.EscapeMarkup()}");
                         if (ex.InnerException != null)
                         {
-                            AnsiConsole.MarkupLine($"[dim]   → {ex.InnerException.Message}[/]");
+                            AnsiConsole.MarkupLine($"[dim]   → {ex.InnerException.Message.EscapeMarkup()}[/]");
                         }
                         failureCount++;
                     }
@@ -780,3 +833,6 @@ public class SqlCommand : AsyncCommand<SqlCommand.Settings>
         return value[..(maxLength - 3)] + "...";
     }
 }
+
+
+

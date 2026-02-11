@@ -1,0 +1,124 @@
+# Example configuration showing YAML parameters with CLI override capability
+
+# Define default parameters in YAML
+# These can be overridden by command line: --param key=value
+parameters:
+  # Environment configuration (dev, staging, production)
+  environment: "dev"
+  
+  # Region settings
+  region: "us-east-1"
+  datacenter: "dc1"
+  
+  # Time range defaults (last 30 days)
+  startDate: "2024-01-01"
+  endDate: "2024-01-31"
+  
+  # Business parameters
+  status: "completed"
+  priority: "high"
+  
+  # Partitioning
+  year: "2024"
+  quarter: "1"
+
+sources:
+  - name: "production-db"
+    type: "SqlServer"
+    connectionString: "Server=myserver.database.windows.net;Database=ProductionDB;Integrated Security=true;"
+
+destinations:
+  - name: "data-lake-storage"
+    type: "AzureDataLake"
+    authMethod: "ManagedIdentity"
+    storageAccountUrl: "https://mystorageaccount.dfs.core.windows.net"
+    fileSystemName: "exports"
+
+exports:
+  # Example 1: Orders export with date range filtering
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        OrderId,
+        CustomerId,
+        OrderAmount,
+        OrderDate,
+        Region,
+        Status
+      FROM Orders
+      WHERE OrderDate BETWEEN '{{ parameters.startDate }}' AND '{{ parameters.endDate }}'
+        AND Region = '{{ parameters.region }}'
+        AND Status = '{{ parameters.status }}'
+    destinationName: "data-lake-storage"
+    outputName: "orders/{{ parameters.environment }}/{{ parameters.region }}/year={{ parameters.year }}/orders-{{ utcNow.date }}.parquet"
+    format: "parquet"
+    description: "Export orders for {{ parameters.region }} in {{ parameters.environment }}"
+
+  # Example 2: Dynamic table name based on quarter
+  - sourceName: "production-db"
+    tableName: "Sales_{{ parameters.year }}_Q{{ parameters.quarter }}"
+    destinationName: "data-lake-storage"
+    outputName: "sales/{{ parameters.environment }}/{{ parameters.year }}/Q{{ parameters.quarter }}/sales-{{ utcNow.date }}.json"
+    format: "json"
+    description: "Export quarterly sales data"
+
+  # Example 3: High priority transactions
+  - sourceName: "production-db"
+    query: |
+      SELECT 
+        TransactionId,
+        Amount,
+        Priority,
+        ProcessedDate
+      FROM Transactions
+      WHERE Priority = '{{ parameters.priority }}'
+        AND ProcessedDate >= '{{ parameters.startDate }}'
+    destinationName: "data-lake-storage"
+    outputName: "transactions/{{ parameters.environment }}/{{ parameters.priority }}/data-{{ utcNow.yearMonthDay }}.parquet"
+    format: "parquet"
+    description: "Export {{ parameters.priority }} priority transactions"
+
+# ============================================
+# USAGE EXAMPLES
+# ============================================
+
+# 1. Run with defaults from YAML (development environment)
+# blobbridge config-yaml-cli-params.yaml
+
+# 2. Override for staging environment
+# blobbridge config-yaml-cli-params.yaml \
+#   --param environment=staging
+
+# 3. Override for production with EU region
+# blobbridge config-yaml-cli-params.yaml \
+#   --param environment=production \
+#   --param region=eu-west-1 \
+#   --param datacenter=dc2
+
+# 4. Custom date range for historical export
+# blobbridge config-yaml-cli-params.yaml \
+#   --param environment=production \
+#   --param startDate=2023-12-01 \
+#   --param endDate=2023-12-31 \
+#   --param year=2023 \
+#   --param quarter=4
+
+# 5. Different priority and status filters
+# blobbridge config-yaml-cli-params.yaml \
+#   --param priority=critical \
+#   --param status=pending
+
+# ============================================
+# PARAMETER PRECEDENCE DEMONSTRATION
+# ============================================
+#
+# YAML defines:        environment=dev, region=us-east-1
+# CLI overrides:       --param environment=prod
+# 
+# Result:             environment=prod (CLI wins), region=us-east-1 (from YAML)
+#
+# This allows:
+# - Define sensible defaults in YAML for development
+# - Override specific values for different environments
+# - Avoid duplicating configuration files
+# - Keep secrets and environment-specific values out of YAML

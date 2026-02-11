@@ -29,9 +29,11 @@ public class EventHubHandler : DestinationHandlerBase
         QueryExport export,
         Source source,
         Identity[] identities,
+        Dictionary<string, string>? customParameters,
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken)
     {
+        SetCustomParameters(customParameters);
         progress?.Report(new ExportProgress { Stage = "Sending to Event Hub", Percentage = 40 });
 
         return await SendToEventHubAsync(

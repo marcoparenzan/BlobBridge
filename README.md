@@ -1,5 +1,8 @@
 # BlobBridge
 
+[![Build and Release](https://github.com/marcoparenzan/BlobBridge/actions/workflows/build-and-release.yml/badge.svg)](https://github.com/marcoparenzan/BlobBridge/actions/workflows/build-and-release.yml)
+[![CI Build](https://github.com/marcoparenzan/BlobBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/marcoparenzan/BlobBridge/actions/workflows/ci.yml)
+
 Export data from multiple database sources to Azure Blob Storage, Azure Data Lake Storage Gen2, Azure Event Hubs, Azure Service Bus, and RabbitMQ using a simple CLI tool.
 
 ## Features
@@ -21,6 +24,7 @@ Export data from multiple database sources to Azure Blob Storage, Azure Data Lak
 - 📈 **Progress Tracking**: Real-time progress with Spectre.Console UI
 - ⚡ **Performance**: Optimized for large datasets with streaming processing
 - 🔌 **Template Engine**: Scriban templates for dynamic queries and output paths
+- 🎛️ **Custom Parameters**: Pass runtime parameters from command line for flexible configuration
 
 ## Supported Database Types
 
@@ -439,10 +443,55 @@ tableName: "{{ source.name }}_events_{{ now.YYYY }}"
 # Generates: SELECT * FROM production-db_events_2024
 ```
 
+### Custom Parameters
+
+Define default parameters in YAML and override from command line:
+
+**config.yaml:**
+```yaml
+# Define default parameters
+parameters:
+  environment: "dev"
+  region: "us-east-1"
+  startDate: "2024-01-01"
+
+exports:
+  - sourceName: "production-db"
+    query: |
+      SELECT * FROM Orders
+      WHERE OrderDate >= '{{ parameters.startDate }}'
+        AND Region = '{{ parameters.region }}'
+    destinationName: "storage"
+    outputName: "data/{{ parameters.environment }}/{{ parameters.region }}/orders-{{ utcNow.date }}.parquet"
+    format: "parquet"
+```
+
+**Command line (uses YAML defaults):**
+```bash
+BlobBridge config.yaml
+```
+
+**Command line (override for production):**
+```bash
+BlobBridge config.yaml \
+  --param environment=production \
+  --param region=eu-west-1 \
+  --param startDate=2024-03-01
+```
+
+**Priority:** Command line parameters override YAML parameters.
+
+📘 **[See Custom Parameters guide](CUSTOM-PARAMETERS.md)** for detailed documentation and examples
+
 ## Usage
 
 ```bash
 BlobBridge config.yaml
+```
+
+**With custom parameters:**
+```bash
+BlobBridge config.yaml --param environment=prod --param region=us-east-1
 ```
 
 ### Examples

@@ -19,6 +19,9 @@ public class ExportConfiguration
     [YamlMember(Alias = "batchSize")]
     public int BatchSize { get; set; } = 1000;
 
+    [YamlMember(Alias = "parameters")]
+    public Dictionary<string, string>? Parameters { get; set; }
+
     [YamlMember(Alias = "exports")]
     public QueryExport[] Exports { get; set; } = [];
 }

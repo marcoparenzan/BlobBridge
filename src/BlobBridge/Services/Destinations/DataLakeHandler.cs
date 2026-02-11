@@ -27,9 +27,11 @@ public class DataLakeHandler : DestinationHandlerBase
         QueryExport export,
         Source source,
         Identity[] identities,
+        Dictionary<string, string>? customParameters,
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken)
     {
+        SetCustomParameters(customParameters);
         var tempFile = Path.GetTempFileName();
 
         try

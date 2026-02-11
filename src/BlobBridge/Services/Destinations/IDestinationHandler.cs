@@ -28,6 +28,7 @@ public interface IDestinationHandler
         QueryExport export,
         Source source,
         Identity[] identities,
+        Dictionary<string, string>? customParameters,
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken);
 }

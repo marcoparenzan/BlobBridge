@@ -13,7 +13,7 @@ public static class TemplateRenderer
     /// <summary>
     /// Renders a Scriban template with export, source, and destination context
     /// </summary>
-    public static string Render(string template, QueryExport export, Source source, Destination destination)
+    public static string Render(string template, QueryExport export, Source source, Destination destination, Dictionary<string, string>? customParameters = null)
     {
         try
         {
@@ -42,7 +42,8 @@ public static class TemplateRenderer
                     ContainerName = destination.ContainerName
                 },
                 Now = new DateTimeInfo(instant, localZone),
-                UtcNow = new DateTimeInfo(instant, DateTimeZone.Utc)
+                UtcNow = new DateTimeInfo(instant, DateTimeZone.Utc),
+                Parameters = customParameters ?? new Dictionary<string, string>()
             };
 
             // Parse and render template
