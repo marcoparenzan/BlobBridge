@@ -5,6 +5,62 @@ All notable changes to BlobBridge will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Custom Parameters Feature** (NEW):
+  - **YAML Parameters**: Define default parameters in configuration file
+  - **CLI Override**: Override parameters from command line with `--param key=value`
+  - **Priority System**: Command line parameters override YAML parameters
+  - **Template Integration**: Parameters available in all templates via `{{ parameters.keyName }}`
+  - **Multi-Environment Support**: Single config file for dev/staging/prod
+  - **CI/CD Friendly**: Pass dynamic values from pipelines while keeping base config in YAML
+  - **New Documentation**: 
+    - `CUSTOM-PARAMETERS.md` - Complete guide
+    - `CUSTOM-PARAMETERS-QUICKREF.md` - Quick reference
+    - `config-yaml-cli-params.yaml` - Comprehensive example
+  - **Console Output**: Shows parameter source (YAML or CLI)
+- **GitHub Actions Workflows** (NEW):
+  - **Build and Release**: Automatic release creation on version tags
+  - **Multi-Platform Builds**: Windows, Linux, macOS (Intel + ARM)
+  - **CI Build**: Continuous integration on push/PR
+  - **Artifact Management**: Pre-compiled binaries for all platforms
+  - **Automated Releases**: ZIP archives with binaries attached to GitHub releases
+  - **Workflow Documentation**: Complete guide in `.github/workflows/README.md`
+
+### Fixed
+- **Markup Escaping Bug**: Fixed Spectre.Console markup errors hiding real exceptions
+  - All variable values now properly escaped with `.EscapeMarkup()`
+  - Error messages display correctly instead of "Could not find color or style"
+  - Applies to source names, destination names, error messages, parameters
+  - Documented in `BUGFIX-MARKUP-ESCAPING.md`
+- **Event Hub Documentation**: Corrected to reflect actual single-event behavior
+  - Updated `AZURE-EVENT-HUB.md` to show single event with array of rows
+  - Fixed examples to show correct JSON/YAML/Parquet format
+  - Removed incorrect "individual events per row" descriptions
+
+### Changed
+- **Template Context**: Extended with `Parameters` property for custom parameters
+- **Export Service**: Updated signature to accept custom parameters
+- **Destination Handlers**: All handlers updated to support custom parameters
+- **Documentation**: Updated README with custom parameters section and examples
+
+### Documentation
+- **CUSTOM-PARAMETERS.md**: Comprehensive guide with YAML + CLI examples
+- **CUSTOM-PARAMETERS-QUICKREF.md**: Quick reference guide
+- **CUSTOM-PARAMETERS-IMPLEMENTATION.md**: Technical implementation details
+- **CHANGELOG-CUSTOM-PARAMETERS.md**: Feature changelog
+- **BUGFIX-MARKUP-ESCAPING.md**: Bug fix documentation
+- **.github/workflows/README.md**: GitHub Actions workflow guide
+- **config-yaml-cli-params.yaml**: Example configuration with parameters
+- **run-with-parameters.sh**: Shell script example
+- **run-with-parameters.bat**: Batch script example
+
+### Breaking Changes
+None - All changes are backward compatible.
+
+---
+
+## [Previous Releases]
+
+### RabbitMQ Support
 - **RabbitMQ Support** (NEW):
   - **AMQP Messaging**: Stream database rows as messages to RabbitMQ queues and exchanges
   - **Destination Type**: New `RabbitMQ` destination type for flexible message broker integration
