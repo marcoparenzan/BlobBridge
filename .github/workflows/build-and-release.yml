@@ -21,16 +21,16 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-    
+
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
-    
+
     - name: Extract version from tag
       id: version
       run: |
@@ -45,10 +45,10 @@ jobs:
           echo "tag=$TAG" >> $GITHUB_OUTPUT
         fi
         echo "Version: $VERSION"
-    
+
     - name: Restore dependencies
       run: dotnet restore ${{ env.PROJECT_PATH }}
-    
+
     - name: Build Windows x64
       run: |
         dotnet publish ${{ env.PROJECT_PATH }} \
@@ -58,7 +58,7 @@ jobs:
           -p:PublishSingleFile=true \
           -p:Version=${{ steps.version.outputs.version }} \
           -o publish/win-x64
-    
+
     - name: Build Linux x64
       run: |
         dotnet publish ${{ env.PROJECT_PATH }} \
@@ -68,7 +68,7 @@ jobs:
           -p:PublishSingleFile=true \
           -p:Version=${{ steps.version.outputs.version }} \
           -o publish/linux-x64
-    
+
     - name: Build macOS x64 (Intel)
       run: |
         dotnet publish ${{ env.PROJECT_PATH }} \
@@ -78,7 +78,7 @@ jobs:
           -p:PublishSingleFile=true \
           -p:Version=${{ steps.version.outputs.version }} \
           -o publish/osx-x64
-    
+
     - name: Build macOS ARM64 (Apple Silicon)
       run: |
         dotnet publish ${{ env.PROJECT_PATH }} \
@@ -88,31 +88,31 @@ jobs:
           -p:PublishSingleFile=true \
           -p:Version=${{ steps.version.outputs.version }} \
           -o publish/osx-arm64
-    
+
     - name: Create ZIP archives
       run: |
         cd publish
-        
+
         # Windows
         cd win-x64
         zip -r ../BlobBridge-${{ steps.version.outputs.version }}-win-x64.zip .
         cd ..
-        
+
         # Linux
         cd linux-x64
         zip -r ../BlobBridge-${{ steps.version.outputs.version }}-linux-x64.zip .
         cd ..
-        
+
         # macOS Intel
         cd osx-x64
         zip -r ../BlobBridge-${{ steps.version.outputs.version }}-osx-x64.zip .
         cd ..
-        
+
         # macOS Apple Silicon
         cd osx-arm64
         zip -r ../BlobBridge-${{ steps.version.outputs.version }}-osx-arm64.zip .
         cd ..
-    
+
     - name: Extract changelog for this version
       id: changelog
       run: |
@@ -128,7 +128,7 @@ jobs:
         else
           echo "Release ${{ steps.version.outputs.tag }}" > release-notes.txt
         fi
-    
+
     - name: Determine if pre-release
       id: prerelease
       run: |
@@ -138,7 +138,7 @@ jobs:
         else
           echo "is_prerelease=false" >> $GITHUB_OUTPUT
         fi
-    
+
     - name: Create GitHub Release
       uses: softprops/action-gh-release@v2
       with:
@@ -153,7 +153,7 @@ jobs:
           publish/BlobBridge-${{ steps.version.outputs.version }}-osx-arm64.zip
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    
+
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
       with:
