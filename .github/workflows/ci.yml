@@ -35,13 +35,11 @@ jobs:
 
     - name: Build
       run: |
-        dotnet build ${{ env.PROJECT_PATH }} \
-          --configuration Release --no-restore
+        dotnet build ${{ env.PROJECT_PATH }} --configuration Release --no-restore
 
     - name: Test
       run: |
-        dotnet test ${{ env.PROJECT_PATH }} \
-          --configuration Release --no-build --verbosity normal
+        dotnet test ${{ env.PROJECT_PATH }} --configuration Release --no-build --verbosity normal
       continue-on-error: true
 
     - name: Upload build artifacts
