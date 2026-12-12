@@ -1,57 +1,20 @@
 using RabbitMQ.Client;
 using BlobBridge.Models;
-using BlobBridge.Services.Utilities;
-using System.Data.Common;
-using System.Text;
-using BlobBridge.Services.Exports;
 
 namespace BlobBridge.Services.Destinations;
 
 /// <summary>
-/// Handles exports to RabbitMQ for message-based integration
+/// Handles exports to RabbitMQ
 /// </summary>
-public class RabbitMQHandler : DestinationHandlerBase
+public class RabbitMQHandler : MessageDestinationHandler
 {
-    private readonly SqlExportService _exporter;
-
     public override string[] SupportedTypes => new[] { "rabbitmq", "amqp" };
 
-    public RabbitMQHandler(SqlExportService exporter)
+    // Recent brokers refuse messages above 16 MB by default.
+    protected override int DefaultMaxMessageBytes => 8_000_000;
+
+    protected override async Task<IMessageSink> OpenAsync(Destination destination, Identity[]? identities, CancellationToken ct)
     {
-        _exporter = exporter;
-    }
-
-    public override async Task<int> ExportAsync(
-        DbDataReader reader,
-        string outputName,
-        Destination destination,
-        QueryExport export,
-        Source source,
-        Identity[] identities,
-        Dictionary<string, string>? customParameters,
-        IProgress<ExportProgress>? progress,
-        CancellationToken cancellationToken)
-    {
-        SetCustomParameters(customParameters);
-        progress?.Report(new ExportProgress { Stage = "Sending to RabbitMQ", Percentage = 40 });
-
-        return await SendToRabbitMQAsync(
-            reader, outputName, destination, export, source, progress, cancellationToken);
-    }
-
-    private async Task<int> SendToRabbitMQAsync(
-        DbDataReader reader,
-        string customPropertiesTemplate,
-        Destination destination,
-        QueryExport export,
-        Source source,
-        IProgress<ExportProgress>? progress,
-        CancellationToken cancellationToken)
-    {
-        // Parse custom properties (headers, routing key, etc.)
-        var customProperties = ParseCustomProperties(customPropertiesTemplate, export, source, destination);
-
-        // Create RabbitMQ connection
         var factory = new ConnectionFactory
         {
             HostName = destination.RabbitMQHost ?? "localhost",
@@ -60,162 +23,53 @@ public class RabbitMQHandler : DestinationHandlerBase
             UserName = destination.RabbitMQUsername ?? "guest",
             Password = destination.RabbitMQPassword ?? "guest"
         };
-
-        // Configure SSL if enabled
         if (destination.RabbitMQUseSsl == true)
+            factory.Ssl = new SslOption { Enabled = true, ServerName = destination.RabbitMQHost ?? "localhost" };
+
+        var connection = await factory.CreateConnectionAsync(ct);
+        try
         {
-            factory.Ssl = new SslOption
-            {
-                Enabled = true,
-                ServerName = destination.RabbitMQHost
-            };
+            // With confirmations a publish completes only when the broker has taken the message.
+            var channel = await connection.CreateChannelAsync(new CreateChannelOptions(true, true), ct);
+            if (!string.IsNullOrEmpty(destination.RabbitMQQueueName))
+                await channel.QueueDeclareAsync(
+                    queue: destination.RabbitMQQueueName,
+                    durable: destination.RabbitMQDurable ?? true,
+                    exclusive: destination.RabbitMQExclusive ?? false,
+                    autoDelete: destination.RabbitMQAutoDelete ?? false,
+                    arguments: null,
+                    cancellationToken: ct);
+            return new Sink(connection, channel, destination);
         }
-
-        await using var connection = await factory.CreateConnectionAsync(cancellationToken);
-        await using var channel = await connection.CreateChannelAsync(cancellationToken: cancellationToken);
-
-        // Declare queue if queue name is provided
-        if (!string.IsNullOrEmpty(destination.RabbitMQQueueName))
+        catch
         {
-            var durable = destination.RabbitMQDurable ?? true;
-            var exclusive = destination.RabbitMQExclusive ?? false;
-            var autoDelete = destination.RabbitMQAutoDelete ?? false;
-
-            await channel.QueueDeclareAsync(
-                queue: destination.RabbitMQQueueName,
-                durable: durable,
-                exclusive: exclusive,
-                autoDelete: autoDelete,
-                arguments: null,
-                cancellationToken: cancellationToken
-            );
+            await connection.DisposeAsync();
+            throw;
         }
-
-        // Get routing key and exchange
-        var routingKey = customProperties.TryGetValue("routingKey", out var rk)
-            ? rk
-            : destination.RabbitMQQueueName ?? "";
-
-        var exchange = customProperties.TryGetValue("exchange", out var ex)
-            ? ex
-            : destination.RabbitMQExchange ?? "";
-
-        // Parse format
-        var format = FormatParser.ParseFormat(export.Format, ExportFormat.Json);
-
-        int rowCount;
-        byte[] body;
-        string contentType;
-
-        // All formats: Create single message with entire dataset
-        if (format == ExportFormat.Parquet)
-        {
-            // Parquet: Write to temp file and read as binary
-            var tempFile = Path.GetTempFileName();
-            try
-            {
-                rowCount = await _exporter.WriteBlobAsync(reader, tempFile, format, progress, cancellationToken);
-                body = await File.ReadAllBytesAsync(tempFile, cancellationToken);
-                contentType = "application/octet-stream";
-            }
-            finally
-            {
-                if (File.Exists(tempFile))
-                {
-                    File.Delete(tempFile);
-                }
-            }
-        }
-        else
-        {
-            // JSON/YAML: Read all rows into memory and serialize as array
-            var rows = new List<Dictionary<string, object?>>();
-            var columnNames = new string[reader.FieldCount];
-            for (int i = 0; i < reader.FieldCount; i++)
-            {
-                columnNames[i] = reader.GetName(i);
-            }
-
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                var rowData = new Dictionary<string, object?>();
-                for (int i = 0; i < reader.FieldCount; i++)
-                {
-                    rowData[columnNames[i]] = reader.IsDBNull(i) ? null : reader.GetValue(i);
-                }
-                rows.Add(rowData);
-            }
-
-            rowCount = rows.Count;
-
-            // Serialize entire array using shared serializer
-            var serialized = RowSerializer.SerializeRows(rows, format);
-            body = Encoding.UTF8.GetBytes(serialized);
-            contentType = RowSerializer.GetContentType(format);
-        }
-
-        // Send single message with all data
-        var basicProperties = new BasicProperties
-        {
-            Persistent = destination.RabbitMQPersistent ?? true,
-            ContentType = contentType
-        };
-
-        // Add custom headers
-        if (customProperties.Count > 0)
-        {
-            basicProperties.Headers = new Dictionary<string, object?>();
-            foreach (var prop in customProperties)
-            {
-                if (prop.Key != "routingKey" && prop.Key != "exchange")
-                {
-                    basicProperties.Headers[prop.Key] = prop.Value;
-                }
-            }
-        }
-
-        await channel.BasicPublishAsync(
-            exchange: exchange,
-            routingKey: routingKey,
-            mandatory: false,
-            basicProperties: basicProperties,
-            body: body,
-            cancellationToken: cancellationToken
-        );
-
-        progress?.Report(new ExportProgress
-        {
-            Stage = $"Sent {format} message with {rowCount} rows to RabbitMQ",
-            Percentage = 90
-        });
-
-        return rowCount;
     }
 
-    private Dictionary<string, string> ParseCustomProperties(
-        string customPropertiesTemplate,
-        QueryExport export,
-        Source source,
-        Destination destination)
+    private sealed class Sink(IConnection connection, IChannel channel, Destination destination) : IMessageSink
     {
-        var customProperties = new Dictionary<string, string>();
-
-        if (!string.IsNullOrEmpty(customPropertiesTemplate))
+        public async Task SendAsync(byte[] body, string contentType, IReadOnlyDictionary<string, string> properties, int? part, CancellationToken ct)
         {
-            var renderedProps = RenderTemplate(customPropertiesTemplate, export, source, destination);
+            var headers = properties.Where(p => p.Key is not ("routingKey" or "exchange")).ToDictionary(p => p.Key, p => (object?)p.Value);
+            if (part is not null) headers["batchIndex"] = part.Value;
+            var basic = new BasicProperties { Persistent = destination.RabbitMQPersistent ?? true, ContentType = contentType };
+            if (headers.Count > 0) basic.Headers = headers;
 
-            // Parse key=value format (e.g., "routingKey=orders,exchange=events,priority=high")
-            var props = renderedProps.Split(',', StringSplitOptions.RemoveEmptyEntries);
-            foreach (var prop in props)
-            {
-                var parts = prop.Split('=', 2);
-                if (parts.Length == 2)
-                {
-                    customProperties[parts[0].Trim()] = parts[1].Trim();
-                }
-            }
+            await channel.BasicPublishAsync(
+                exchange: properties.GetValueOrDefault("exchange") ?? destination.RabbitMQExchange ?? "",
+                routingKey: properties.GetValueOrDefault("routingKey") ?? destination.RabbitMQQueueName ?? "",
+                mandatory: false,
+                basicProperties: basic,
+                body: body,
+                cancellationToken: ct);
         }
 
-        return customProperties;
+        public async ValueTask DisposeAsync()
+        {
+            await channel.DisposeAsync();
+            await connection.DisposeAsync();
+        }
     }
 }

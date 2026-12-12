@@ -1,3 +1,4 @@
+using System.Globalization;
 using NodaTime;
 using NodaTime.Calendars;
 
@@ -92,9 +93,11 @@ public class DateTimeInfo
     public string Q => Quarter.ToString();
 
     // ISO 8601 formats
-    public string ISO8601Date => _localDateTime.ToString("yyyy-MM-dd", null);
-    public string ISO8601DateTime => _zonedDateTime.ToString("yyyy-MM-ddTHH:mm:ss", null);
-    public string ISO8601Full => _zonedDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", null);
+    public string Date => ISO8601Date;
+    public string ISO8601Date => _localDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    public string ISO8601DateTime => _localDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+    public string ISO8601Full => ISO8601DateTime +
+        (_zonedDateTime.Offset == NodaTime.Offset.Zero ? "Z" : _zonedDateTime.Offset.ToString("+HH:mm", CultureInfo.InvariantCulture));
 
     // Unix timestamp
     public long UnixTimestamp => _zonedDateTime.ToInstant().ToUnixTimeSeconds();

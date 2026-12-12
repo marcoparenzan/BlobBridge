@@ -1,14 +1,13 @@
+using Azure.Core;
 using Microsoft.Data.SqlClient;
 using Npgsql;
 using Parquet;
-using Parquet.Schema;
 using BlobBridge.Models;
 using BlobBridge.Services.Destinations;
 using BlobBridge.Services.Utilities;
 using System.Data.Common;
 using System.Text.Json;
 using YamlDotNet.Serialization;
-using DataColumn = Parquet.Data.DataColumn;
 
 namespace BlobBridge.Services.Exports;
 
@@ -21,23 +20,37 @@ public class SqlExportService
         _batchSize = batchSize;
     }
 
-    private DbConnection CreateConnection(Source source)
+    private static async Task<DbConnection> CreateConnectionAsync(Source source, Identity[]? identities, CancellationToken ct)
     {
-        var sourceType = source.Type.ToLowerInvariant();
-
-        return sourceType switch
+        // With an identity the server receives a Microsoft Entra token instead of a password.
+        async Task<string> Token(string scope)
         {
-            "sqlserver" => new SqlConnection(source.ConnectionString),
-            "postgresql" => new NpgsqlConnection(source.ConnectionString),
-            _ => throw new NotSupportedException($"Database type '{source.Type}' is not supported. Supported types: SqlServer, PostgreSql")
-        };
+            var identity = AuthenticationHelper.ResolveIdentity(source.IdentityName, identities, source.Name);
+            var token = await AuthenticationHelper.CreateCredential(identity).GetTokenAsync(new TokenRequestContext([scope]), ct);
+            return token.Token;
+        }
+
+        var useIdentity = !string.IsNullOrEmpty(source.IdentityName);
+        switch (source.Type.ToLowerInvariant())
+        {
+            case "sqlserver":
+                var sql = new SqlConnection(source.ConnectionString);
+                if (useIdentity) sql.AccessToken = await Token("https://database.windows.net/.default");
+                return sql;
+            case "postgresql":
+                var builder = new NpgsqlConnectionStringBuilder(source.ConnectionString);
+                if (useIdentity) builder.Password = await Token("https://ossrdbms-aad.database.windows.net/.default");
+                return new NpgsqlConnection(builder.ConnectionString);
+            default:
+                throw new NotSupportedException($"Database type '{source.Type}' is not supported. Supported types: SqlServer, PostgreSql");
+        }
     }
 
     public async Task<SqlExportResult> ExecuteAsync(
         QueryExport export,
         Source source,
         Destination destination,
-        Identity[] identities = null,
+        Identity[]? identities = null,
         Dictionary<string, string>? customParameters = null,
         IProgress<ExportProgress>? progress = null,
         CancellationToken cancellationToken = default)
@@ -78,7 +91,7 @@ public class SqlExportService
             progress?.Report(new ExportProgress { Stage = $"Connecting to {dbTypeName}", Percentage = 5 });
 
             // Execute query and get data reader
-            await using var connection = CreateConnection(source);
+            await using var connection = await CreateConnectionAsync(source, identities, cancellationToken);
             await connection.OpenAsync(cancellationToken);
 
             progress?.Report(new ExportProgress { Stage = "Executing query", Percentage = 20 });
@@ -94,8 +107,10 @@ public class SqlExportService
             var handler = factory.GetHandler(destination.Type);
 
             // Delegate to handler
-            result.RowsProcessed = await handler.ExportAsync(
+            var outcome = await handler.ExportAsync(
                 reader, outputName, destination, export, source, identities, customParameters, progress, cancellationToken);
+            result.RowsProcessed = outcome.Rows;
+            result.FileSize = outcome.Bytes;
 
             progress?.Report(new ExportProgress { Stage = "Completed", Percentage = 100 });
 
@@ -140,43 +155,24 @@ public class SqlExportService
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken)
     {
-        var schema = BuildParquetSchema(reader);
+        var schema = ParquetTable.Schema(reader);
         var totalRows = 0;
 
-        using (var fileStream = File.Create(filePath))
+        await using var fileStream = File.Create(filePath);
+        await using var parquetWriter = await ParquetWriter.CreateAsync(schema, fileStream, cancellationToken: cancellationToken);
+        var batch = new List<object?[]>(_batchSize);
+
+        // One row group per batch, so memory stays bounded.
+        while (true)
         {
-            using (var parquetWriter = await ParquetWriter.CreateAsync(schema, fileStream))
-            {
-                parquetWriter.CompressionMethod = CompressionMethod.Snappy;
+            batch.Clear();
+            while (batch.Count < _batchSize && await reader.ReadAsync(cancellationToken))
+                batch.Add(RowValues.Read(reader));
+            if (batch.Count == 0) break;
 
-                // Write data in batches
-                while (true)
-                {
-                    var (columns, rowCount) = await ReadBatchAsync(reader, schema, _batchSize, cancellationToken);
-                    if (rowCount == 0)
-                        break;
-
-                    using (var groupWriter = parquetWriter.CreateRowGroup())
-                    {
-                        for (int i = 0; i < columns.Count; i++)
-                        {
-                            await groupWriter.WriteColumnAsync(new DataColumn((DataField)schema.Fields[i], columns[i]));
-                        }
-                    }
-
-                    totalRows += rowCount;
-
-                    // Report progress periodically
-                    if (totalRows % (_batchSize * 10) == 0 && progress != null)
-                    {
-                        progress.Report(new ExportProgress
-                        {
-                            Stage = $"Processed {totalRows:N0} rows",
-                            Percentage = 40
-                        });
-                    }
-                }
-            }
+            await ParquetTable.WriteRowGroupAsync(parquetWriter, schema, batch, cancellationToken);
+            totalRows += batch.Count;
+            progress?.Report(new ExportProgress { Stage = $"Processed {totalRows:N0} rows", Percentage = 40 });
         }
 
         return totalRows;
@@ -249,7 +245,7 @@ public class SqlExportService
                 var value = reader.IsDBNull(i) ? null : reader.GetValue(i);
 
                 // Convert certain types to YAML-friendly formats
-                row[columnName] = ConvertToYamlFriendly(value);
+                row[columnName] = RowValues.ForYaml(value);
             }
             rows.Add(row);
             totalRows++;
@@ -291,143 +287,5 @@ public class SqlExportService
             decimal dec => dec, // JSON supports decimal
             _ => value
         };
-    }
-
-    private object? ConvertToYamlFriendly(object? value)
-    {
-        if (value == null || value == DBNull.Value)
-            return null;
-
-        return value switch
-        {
-            DateTime dt => dt.ToString("yyyy-MM-dd HH:mm:ss"),
-            DateTimeOffset dto => dto.ToString("yyyy-MM-dd HH:mm:ss zzz"),
-            byte[] bytes => Convert.ToBase64String(bytes),
-            Guid guid => guid.ToString(),
-            decimal dec => dec.ToString(),
-            _ => value
-        };
-    }
-
-    private ParquetSchema BuildParquetSchema(DbDataReader reader)
-    {
-        var fields = new List<DataField>();
-
-        for (int i = 0; i < reader.FieldCount; i++)
-        {
-            var columnName = reader.GetName(i);
-            var columnType = reader.GetFieldType(i);
-            var sqlType = reader.GetDataTypeName(i);
-
-            var dataField = MapToParquetField(columnName, columnType, sqlType);
-            fields.Add(dataField);
-        }
-
-        return new ParquetSchema(fields);
-    }
-
-    private DataField MapToParquetField(string columnName, Type dotNetType, string sqlType)
-    {
-        // Handle nullable types
-        var isNullable = !dotNetType.IsValueType || Nullable.GetUnderlyingType(dotNetType) != null;
-        var underlyingType = Nullable.GetUnderlyingType(dotNetType) ?? dotNetType;
-
-        return underlyingType.Name switch
-        {
-            nameof(Boolean) => new DataField<bool>(columnName, isNullable),
-            nameof(Byte) => new DataField<byte>(columnName, isNullable),
-            nameof(Int16) => new DataField<short>(columnName, isNullable),
-            nameof(Int32) => new DataField<int>(columnName, isNullable),
-            nameof(Int64) => new DataField<long>(columnName, isNullable),
-            nameof(Single) => new DataField<float>(columnName, isNullable),
-            nameof(Double) => new DataField<double>(columnName, isNullable),
-            nameof(Decimal) => new DataField<decimal>(columnName, isNullable),
-            nameof(DateTime) => new DataField<DateTime>(columnName, isNullable),
-            nameof(DateTimeOffset) => new DataField<DateTimeOffset>(columnName, isNullable),
-            nameof(Guid) => new DataField<Guid>(columnName, isNullable),
-            nameof(String) => new DataField<string>(columnName, isNullable),
-            "Byte[]" => new DataField<byte[]>(columnName, isNullable),
-            _ => new DataField<string>(columnName, true) // Default to string for unknown types
-        };
-    }
-
-    private async Task<(List<Array> columns, int rowCount)> ReadBatchAsync(
-        DbDataReader reader,
-        ParquetSchema schema,
-        int batchSize,
-        CancellationToken cancellationToken)
-    {
-        var columnData = new List<List<object?>>();
-
-        // Initialize lists for each column
-        for (int i = 0; i < schema.Fields.Count; i++)
-        {
-            columnData.Add(new List<object?>());
-        }
-
-        var rowCount = 0;
-
-        // Read rows
-        while (rowCount < batchSize && await reader.ReadAsync(cancellationToken))
-        {
-            for (int i = 0; i < reader.FieldCount; i++)
-            {
-                var value = reader.IsDBNull(i) ? null : reader.GetValue(i);
-
-                // Convert value if needed
-                var field = (DataField)schema.Fields[i];
-                var convertedValue = ConvertValue(value, field.ClrType);
-
-                columnData[i].Add(convertedValue);
-            }
-
-            rowCount++;
-        }
-
-        // Convert lists to arrays
-        var columns = new List<Array>();
-        for (int i = 0; i < schema.Fields.Count; i++)
-        {
-            var field = (DataField)schema.Fields[i];
-            var array = Array.CreateInstance(field.ClrType, rowCount);
-
-            for (int j = 0; j < rowCount; j++)
-            {
-                array.SetValue(columnData[i][j], j);
-            }
-
-            columns.Add(array);
-        }
-
-        return (columns, rowCount);
-    }
-
-    private object? ConvertValue(object? value, Type targetType)
-    {
-        if (value == null || value == DBNull.Value)
-            return null;
-
-        var valueType = value.GetType();
-        if (targetType.IsAssignableFrom(valueType))
-            return value;
-
-        // Handle common conversions
-        try
-        {
-            if (targetType == typeof(string))
-                return value.ToString();
-
-            if (targetType == typeof(DateTime) && value is DateTimeOffset dto)
-                return dto.DateTime;
-
-            if (targetType == typeof(DateTimeOffset) && value is DateTime dt)
-                return new DateTimeOffset(dt);
-
-            return Convert.ChangeType(value, targetType);
-        }
-        catch
-        {
-            return value.ToString(); // Fallback to string
-        }
     }
 }

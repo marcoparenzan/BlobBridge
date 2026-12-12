@@ -509,7 +509,7 @@ exports:
       SELECT * FROM DailyLogs 
       WHERE LogDate = DATEADD(day, -1, '{{ now.YYYY }}-{{ now.MM }}-{{ now.DD }}')
     destinationName: "archive"
-    outputName: "logs/{{ now.YYYY }}/{{ now.MM }}/day-{{ now.DD | minus 1 }}.parquet"
+    outputName: "logs/{{ now.YYYY }}/{{ now.MM }}/day-{{ now.DD | string.to_int | math.minus 1 }}.parquet"
     format: "parquet"
     description: "Extract yesterday's logs using date arithmetic"
 
@@ -705,7 +705,7 @@ exports:
       FROM SystemEvents
       WHERE Timestamp >= DATEADD(minute, -5, GETDATE())
     destinationName: "servicebus-topic-prod"
-    outputName: "subject={{ export.tableName }},correlationId={{ utcNow.unixTimestamp }}"
+    outputName: "subject=system-events,correlationId={{ utcNow.unixTimestamp }}"
     description: "Publish system events to topic for multiple subscribers"
 
   # Example 35: Notification queue with custom properties
@@ -794,7 +794,7 @@ exports:
     description: "Publish customer events to exchange with routing"
 
   # Example 40: Multi-tenant routing
-  - sourceName: "saas-db"
+  - sourceName: "production-db"
     query: |
       SELECT 
         TenantId,
@@ -805,7 +805,7 @@ exports:
       FROM TenantActivity
       WHERE Timestamp >= DATEADD(hour, -1, GETDATE())
     destinationName: "rabbit-multitenant"
-    outputName: "routingKey=tenant.activity,tenantId={{ export.tableName }},region=us-east"
+    outputName: "routingKey=tenant.activity,tenantId={{ source.name }},region=us-east"
     format: "json"
     description: "Route tenant activities with dynamic routing keys"
 

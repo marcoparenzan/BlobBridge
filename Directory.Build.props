@@ -1,0 +1,20 @@
+<Project>
+  <!-- Build output goes outside the repository when D:\Dev\BuildArtifacts exists (or BUILD_ARTIFACTS is set). -->
+  <PropertyGroup>
+    <ArtifactsRoot Condition="'$(ArtifactsRoot)' == '' and '$(BUILD_ARTIFACTS)' != ''">$([MSBuild]::EnsureTrailingSlash('$(BUILD_ARTIFACTS)'))BlobBridge\</ArtifactsRoot>
+    <ArtifactsRoot Condition="'$(ArtifactsRoot)' == '' and Exists('D:\Dev\BuildArtifacts')">D:\Dev\BuildArtifacts\BlobBridge\</ArtifactsRoot>
+    <ArtifactsRoot Condition="'$(ArtifactsRoot)' == ''">$(MSBuildThisFileDirectory)artifacts\</ArtifactsRoot>
+    <BaseOutputPath>$(ArtifactsRoot)$(MSBuildProjectName)\bin\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(ArtifactsRoot)$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <Version>0.10.0-net11-preview.1</Version>
+    <Authors>Marco Parenzan</Authors>
+    <Copyright>Copyright (c) 2026 Marco Parenzan</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+</Project>

@@ -13,13 +13,33 @@ public class Destination
     [YamlMember(Alias = "type")]
     public string Type { get; set; } = "AzureBlobStorage";
 
-    // Authentication method: ConnectionString, Identity, or SasToken
+    // ConnectionString, Identity, ServicePrincipal, ManagedIdentity or SasToken
     [YamlMember(Alias = "authMethod")]
     public string AuthMethod { get; set; } = "ConnectionString";
 
-    // Reference to identity (for ServicePrincipal or ManagedIdentity auth)
+    // Reference to identity (authMethod Identity)
     [YamlMember(Alias = "identityName")]
     public string? IdentityName { get; set; }
+
+    // Written on the destination for authMethod ServicePrincipal or ManagedIdentity
+    [YamlMember(Alias = "tenantId")]
+    public string? TenantId { get; set; }
+
+    [YamlMember(Alias = "clientId")]
+    public string? ClientId { get; set; }
+
+    [YamlMember(Alias = "clientSecret")]
+    public string? ClientSecret { get; set; }
+
+    [YamlMember(Alias = "managedIdentityClientId")]
+    public string? ManagedIdentityClientId { get; set; }
+
+    // Message destinations: a larger result is split into several messages
+    [YamlMember(Alias = "maxMessageBytes")]
+    public int? MaxMessageBytes { get; set; }
+
+    [YamlMember(Alias = "maxRowsPerMessage")]
+    public int? MaxRowsPerMessage { get; set; }
 
     // For ConnectionString authentication
     [YamlMember(Alias = "connectionString")]

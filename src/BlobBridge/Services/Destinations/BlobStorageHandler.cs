@@ -20,13 +20,13 @@ public class BlobStorageHandler : DestinationHandlerBase
         _exporter = exporter;
     }
 
-    public override async Task<int> ExportAsync(
+    public override async Task<ExportOutcome> ExportAsync(
         DbDataReader reader,
         string outputName,
         Destination destination,
         QueryExport export,
         Source source,
-        Identity[] identities,
+        Identity[]? identities,
         Dictionary<string, string>? customParameters,
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken)
@@ -50,7 +50,7 @@ public class BlobStorageHandler : DestinationHandlerBase
             // Upload to blob storage
             await UploadToBlobStorageAsync(tempFile, outputName, destination, identities, cancellationToken);
 
-            return rowCount;
+            return new(rowCount, new FileInfo(tempFile).Length);
         }
         finally
         {
@@ -65,7 +65,7 @@ public class BlobStorageHandler : DestinationHandlerBase
         string filePath,
         string blobName,
         Destination destination,
-        Identity[] identities,
+        Identity[]? identities,
         CancellationToken cancellationToken)
     {
         BlobServiceClient blobServiceClient;
@@ -82,17 +82,13 @@ public class BlobStorageHandler : DestinationHandlerBase
                 break;
 
             case "identity":
+            case "serviceprincipal":
+            case "managedidentity":
                 if (string.IsNullOrEmpty(destination.StorageAccountUrl))
                     throw new InvalidOperationException(
-                        $"Destination '{destination.Name}': StorageAccountUrl is required for Identity auth method");
-                if (string.IsNullOrEmpty(destination.IdentityName))
-                    throw new InvalidOperationException(
-                        $"Destination '{destination.Name}': IdentityName is required for Identity auth method");
+                        $"Destination '{destination.Name}': StorageAccountUrl is required for {destination.AuthMethod} auth method");
 
-                var identity = AuthenticationHelper.ResolveIdentity(
-                    destination.IdentityName, identities, destination.Name);
-                var credential = AuthenticationHelper.CreateCredential(identity);
-
+                var credential = AuthenticationHelper.CredentialFor(destination, identities);
                 blobServiceClient = new BlobServiceClient(new Uri(destination.StorageAccountUrl), credential);
                 break;
 

@@ -20,13 +20,13 @@ public class DataLakeHandler : DestinationHandlerBase
         _exporter = exporter;
     }
 
-    public override async Task<int> ExportAsync(
+    public override async Task<ExportOutcome> ExportAsync(
         DbDataReader reader,
         string outputName,
         Destination destination,
         QueryExport export,
         Source source,
-        Identity[] identities,
+        Identity[]? identities,
         Dictionary<string, string>? customParameters,
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken)
@@ -50,7 +50,7 @@ public class DataLakeHandler : DestinationHandlerBase
             // Upload to data lake
             await UploadToDataLakeAsync(tempFile, outputName, destination, identities, cancellationToken);
 
-            return rowCount;
+            return new(rowCount, new FileInfo(tempFile).Length);
         }
         finally
         {
@@ -65,7 +65,7 @@ public class DataLakeHandler : DestinationHandlerBase
         string filePath,
         string fileName,
         Destination destination,
-        Identity[] identities,
+        Identity[]? identities,
         CancellationToken cancellationToken)
     {
         DataLakeServiceClient dataLakeServiceClient;
@@ -82,19 +82,14 @@ public class DataLakeHandler : DestinationHandlerBase
                 break;
 
             case "identity":
+            case "serviceprincipal":
+            case "managedidentity":
                 if (string.IsNullOrEmpty(destination.StorageAccountUrl))
                     throw new InvalidOperationException(
-                        $"Destination '{destination.Name}': StorageAccountUrl is required for Identity auth method");
-                if (string.IsNullOrEmpty(destination.IdentityName))
-                    throw new InvalidOperationException(
-                        $"Destination '{destination.Name}': IdentityName is required for Identity auth method");
+                        $"Destination '{destination.Name}': StorageAccountUrl is required for {destination.AuthMethod} auth method");
 
-                var identity = AuthenticationHelper.ResolveIdentity(
-                    destination.IdentityName, identities, destination.Name);
-                var credential = AuthenticationHelper.CreateCredential(identity);
-
-                var dfsUrl = ConvertBlobUrlToDfsUrl(destination.StorageAccountUrl);
-                dataLakeServiceClient = new DataLakeServiceClient(new Uri(dfsUrl), credential);
+                var credential = AuthenticationHelper.CredentialFor(destination, identities);
+                dataLakeServiceClient = new DataLakeServiceClient(new Uri(ConvertBlobUrlToDfsUrl(destination.StorageAccountUrl)), credential);
                 break;
 
             case "sastoken":

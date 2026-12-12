@@ -4,6 +4,31 @@ All notable changes to BlobBridge will be documented in this file.
 
 ## [Unreleased]
 
+Version 0.10.0-net11-preview.1.
+
+### Fixed
+- **Templates did not render**: any `{{ now.YYYY }}`, `{{ parameters.x }}` or similar failed with "Cannot get the member
+  ... for a null object". camelCase and PascalCase names now both work.
+- `now.ISO8601Full` threw an error; `now.date`, used in the documentation, did not exist.
+- Parquet wrote NULL numbers and booleans as 0 and false.
+- Square brackets in a query, a name or an error message crashed the console output.
+- `ServicePrincipal` and `ManagedIdentity`, as documented, were rejected as invalid authentication methods.
+- `identityName` on a source was checked and then ignored.
+- Event Hubs, Service Bus and RabbitMQ sent the whole result in one message, however large.
+- The size of a file was always shown as 0; the results table was printed twice.
+- Errors in the example files (two template expressions and a source that was not defined).
+- Vulnerable dependencies (Scriban, Snappier, System.Security.Cryptography.Pkcs).
+
+### Changed
+- .NET 11. Packages updated; `Azure.Storage.Files.Shares`, unused, removed.
+- Every Parquet column is optional; timestamps with an offset are written as UTC.
+- New destination keys `maxMessageBytes` and `maxRowsPerMessage`; messages of a split result carry `batchIndex`.
+- All configuration problems are reported together.
+- Tests added; the CI runs them and fails when they fail.
+- Documentation consolidated into README, USAGE, ARCHITECTURE, ROADMAP and OPENPOINTS.
+
+## Earlier changes
+
 ### Added
 - **Custom Parameters Feature** (NEW):
   - **YAML Parameters**: Define default parameters in configuration file

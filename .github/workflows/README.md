@@ -17,7 +17,7 @@ This directory contains the automated workflows for BlobBridge.
 
 **Steps:**
 1. Checkout code
-2. Setup .NET 10.0
+2. Setup .NET 11.0
 3. Restore dependencies
 4. Build in Release configuration
 5. Run tests (if available)
@@ -39,7 +39,7 @@ This directory contains the automated workflows for BlobBridge.
 
 **Steps:**
 1. Checkout code
-2. Setup .NET 10.0
+2. Setup .NET 11.0
 3. Extract version from tag
 4. Restore dependencies
 5. Publish self-contained binaries for each platform
@@ -141,7 +141,7 @@ Update both workflow files:
 
 ```yaml
 env:
-  DOTNET_VERSION: '10.0.x'  # Change to your version
+  DOTNET_VERSION: '11.0.x'  # Change to your version
 ```
 
 ### Changing Project Path

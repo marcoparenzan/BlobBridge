@@ -12,7 +12,7 @@ on:
         type: string
 
 env:
-  DOTNET_VERSION: '10.0.x'
+  DOTNET_VERSION: '11.0.x'
   PROJECT_PATH: 'src/BlobBridge/BlobBridge.csproj'
 
 jobs:
@@ -30,6 +30,7 @@ jobs:
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
+        dotnet-quality: preview
 
     - name: Extract version from tag
       id: version
@@ -48,6 +49,9 @@ jobs:
 
     - name: Restore dependencies
       run: dotnet restore ${{ env.PROJECT_PATH }}
+
+    - name: Test
+      run: dotnet test src/BlobBridge.slnx --configuration Release
 
     - name: Build Windows x64
       run: |

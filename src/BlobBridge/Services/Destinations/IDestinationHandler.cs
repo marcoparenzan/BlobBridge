@@ -21,13 +21,13 @@ public interface IDestinationHandler
     /// <summary>
     /// Exports data from a database reader to the destination
     /// </summary>
-    Task<int> ExportAsync(
+    Task<ExportOutcome> ExportAsync(
         DbDataReader reader,
         string outputName,
         Destination destination,
         QueryExport export,
         Source source,
-        Identity[] identities,
+        Identity[]? identities,
         Dictionary<string, string>? customParameters,
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken);

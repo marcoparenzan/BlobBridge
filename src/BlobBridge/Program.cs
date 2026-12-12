@@ -1,3 +1,4 @@
+using System.Reflection;
 using Spectre.Console.Cli;
 using BlobBridge.Commands;
 
@@ -6,10 +7,10 @@ var app = new CommandApp<SqlCommand>();
 app.Configure(config =>
 {
     config.SetApplicationName("blobbridge");
-    config.SetApplicationVersion("1.0.0");
+    config.SetApplicationVersion(Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown");
 
-    config.AddExample("sql", "config.yaml");
-    config.AddExample("sql", "path/to/export-config.yml");
+    config.AddExample("config.yaml");
+    config.AddExample("config.yaml", "--param", "region=eu");
 });
 
 return await app.RunAsync(args);

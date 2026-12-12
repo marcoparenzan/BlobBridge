@@ -16,9 +16,9 @@ public class DestinationHandlerFactory
         {
             new BlobStorageHandler(exporter),
             new DataLakeHandler(exporter),
-            new EventHubHandler(exporter),
-            new ServiceBusHandler(exporter),
-            new RabbitMQHandler(exporter)
+            new EventHubHandler(),
+            new ServiceBusHandler(),
+            new RabbitMQHandler()
         };
     }
 

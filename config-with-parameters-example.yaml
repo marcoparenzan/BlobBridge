@@ -59,7 +59,7 @@ exports:
       WHERE Country = '{{ parameters.country }}'
         AND IsActive = 1
     destinationName: "data-lake-storage"
-    outputName: "customers/{{ parameters.environment }}/{{ parameters.country }}/customers-{{ utcNow.year }}-{{ utcNow.month | string.pad_left 2 '0' }}-{{ utcNow.day | string.pad_left 2 '0' }}.parquet"
+    outputName: "customers/{{ parameters.environment }}/{{ parameters.country }}/customers-{{ utcNow.year }}-{{ utcNow.MM }}-{{ utcNow.DD }}.parquet"
     format: "parquet"
     description: "Export active customers for {{ parameters.country }}"
 

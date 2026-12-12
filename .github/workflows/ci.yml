@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
 
 env:
-  DOTNET_VERSION: '10.0.x'
-  PROJECT_PATH: 'src/BlobBridge/BlobBridge.csproj'
+  DOTNET_VERSION: '11.0.x'
+  PROJECT_PATH: 'src/BlobBridge.slnx'
 
 jobs:
   build:
@@ -29,6 +29,7 @@ jobs:
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
+        dotnet-quality: preview
 
     - name: Restore dependencies
       run: dotnet restore ${{ env.PROJECT_PATH }}
@@ -40,12 +41,11 @@ jobs:
     - name: Test
       run: |
         dotnet test ${{ env.PROJECT_PATH }} --configuration Release --no-build --verbosity normal
-      continue-on-error: true
 
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4
       if: matrix.os == 'ubuntu-latest'
       with:
         name: build-artifacts
-        path: src/BlobBridge/bin/Release/
+        path: artifacts/BlobBridge/bin/Release/
         retention-days: 7
