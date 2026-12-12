@@ -417,3 +417,6 @@ FodyWeavers.xsd
 *.msm
 *.msp
 *.bak
+
+# Local debug profiles (they hold paths of this machine)
+**/Properties/launchSettings.json

@@ -1,8 +1,0 @@
-{
-  "profiles": {
-    "BlobBridge": {
-      "commandName": "Project",
-      "commandLineArgs": "D:\\Configurations\\thethingshub-08-neu\\map1.yaml"
-    }
-  }
-}
