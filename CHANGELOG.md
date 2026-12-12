@@ -4,7 +4,7 @@ All notable changes to BlobBridge will be documented in this file.
 
 ## [Unreleased]
 
-Version 0.10.0-net11-preview.1.
+## [0.10.0-net11-preview.1] - 2026-12-12
 
 ### Fixed
 - **Templates did not render**: any `{{ now.YYYY }}`, `{{ parameters.x }}` or similar failed with "Cannot get the member
@@ -27,7 +27,7 @@ Version 0.10.0-net11-preview.1.
 - Tests added; the CI runs them and fails when they fail.
 - Documentation consolidated into README, USAGE, ARCHITECTURE, ROADMAP and OPENPOINTS.
 
-## Earlier changes
+## [Earlier changes]
 
 ### Added
 - **Custom Parameters Feature** (NEW):
